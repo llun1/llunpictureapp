@@ -1,0 +1,351 @@
+/* ============================================================
+   Meme Studio — минималистичный монохромный интерфейс
+   ============================================================ */
+
+body.dark {
+  --bg: #0e0f11;
+  --text: #f2f3f5;
+  --muted: #9aa0a6;
+  --surface: #17191c;
+  --surface2: #1f2226;
+  --border: rgba(242, 243, 245, 0.14);
+  --border-strong: rgba(242, 243, 245, 0.34);
+}
+
+body.light {
+  --bg: #ffffff;
+  --text: #111315;
+  --muted: #6b7076;
+  --surface: #f4f5f6;
+  --surface2: #e9ebed;
+  --border: rgba(17, 19, 21, 0.14);
+  --border-strong: rgba(17, 19, 21, 0.34);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* ---------- Экраны ---------- */
+.screen {
+  display: none;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 100dvh;
+  overflow: hidden;
+}
+.screen.active { display: flex; }
+
+.hidden { display: none !important; }
+
+/* Скрытый, но реально присутствующий input: label надёжно открывает
+   нативный выбор фото в любом WebView */
+.file-input {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------- Главный экран ---------- */
+.home-inner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  padding-top: calc(24px + var(--safe-top));
+  padding-bottom: calc(24px + var(--safe-bottom));
+  max-width: 480px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.wordmark {
+  font-size: 12px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.tagline {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 0 0 22px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.list-btn {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px 18px;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.list-btn:active { background: var(--surface); }
+
+.list-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.list-desc {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---------- Верхняя панель ---------- */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  padding-top: calc(8px + var(--safe-top));
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.topbar-title {
+  flex: 1;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+.text-btn {
+  min-height: 40px;
+  padding: 0 8px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.text-btn:active { color: var(--text); }
+.text-btn:disabled { opacity: 0.35; cursor: default; }
+.text-btn.small { font-size: 12px; min-height: 28px; }
+.text-btn.spacer { visibility: hidden; }
+
+/* ---------- Canvas ---------- */
+.canvas-scroll {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  min-height: 0;
+}
+
+#editor-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  touch-action: none;
+}
+
+.demo-preview-box {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+.demo-preview-box canvas {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  border: 1px solid var(--border);
+}
+
+.empty-state {
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+.empty-state p { margin: 0; }
+
+/* ---------- Панель ---------- */
+.panel {
+  flex-shrink: 0;
+  padding: 12px;
+  padding-bottom: calc(12px + var(--safe-bottom));
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.panel-scroll {
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.row {
+  display: flex;
+  gap: 10px;
+}
+.row .btn { flex: 1; }
+
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.btn:active { background: var(--surface); }
+.btn.primary {
+  background: var(--surface2);
+  border-color: var(--border-strong);
+  font-weight: 600;
+}
+.btn.primary:active { background: var(--surface); }
+
+label.btn { cursor: pointer; }
+
+.text-input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 16px;
+  padding: 10px 12px;
+  -webkit-user-select: text;
+  user-select: text;
+  resize: none;
+  font-family: inherit;
+}
+.text-input:focus {
+  outline: none;
+  border-color: var(--border-strong);
+}
+
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.slider-row label {
+  width: 76px;
+  font-size: 13px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.slider-row input[type="range"] {
+  flex: 1;
+  height: 32px;
+  accent-color: var(--text);
+  background: transparent;
+}
+
+.hint {
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0;
+}
+
+/* ---------- Шаги ---------- */
+.steps {
+  display: flex;
+  gap: 22px;
+  padding: 10px 16px 0;
+  padding-top: calc(10px + var(--safe-top));
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.step {
+  font-size: 13px;
+  color: var(--muted);
+  padding-bottom: 10px;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.step.active {
+  color: var(--text);
+  border-bottom-color: var(--text);
+  font-weight: 600;
+}
+.step.done { color: var(--muted); }
+
+.demo-step {
+  display: none;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.demo-step.active { display: flex; }
+
+/* ---------- Слои демотиватора ---------- */
+.layer {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.layer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.layer-label {
+  font-size: 12px;
+  color: var(--muted);
+}

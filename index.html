@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0e0f11" />
+  <title>Meme Studio</title>
+
+  <!-- Telegram Mini App SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+  <!-- Шрифт в стиле Impact (Anton — свободная замена, визуально идентичен) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="dark">
+
+  <!-- ======================= ГЛАВНЫЙ ЭКРАН ======================= -->
+  <div id="screen-home" class="screen active">
+    <div class="home-inner">
+      <div class="wordmark">Meme Studio</div>
+      <p class="tagline">Редактор мемов и демотиваторов</p>
+
+      <button class="list-btn" id="btn-go-editor">
+        <span class="list-title">Создать мем</span>
+        <span class="list-desc">Фото, текст, обводка</span>
+      </button>
+
+      <button class="list-btn" id="btn-go-demo">
+        <span class="list-title">Создать демотиватор</span>
+        <span class="list-desc">Рамка, заголовок и слои текста</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ======================= РЕДАКТОР МЕМА ======================= -->
+  <div id="screen-editor" class="screen">
+    <div class="topbar">
+      <button class="text-btn" data-nav="home">Назад</button>
+      <div class="topbar-title">Мем</div>
+      <button class="text-btn" id="btn-editor-save">Сохранить</button>
+    </div>
+
+    <div class="canvas-scroll">
+      <canvas id="editor-canvas" class="hidden"></canvas>
+      <div class="empty-state" id="editor-empty">
+        <p>Фото не выбрано</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="row" id="editor-row-photo">
+        <label class="btn primary" for="file-editor">Выбрать фото</label>
+      </div>
+
+      <div class="row hidden" id="editor-row-add">
+        <button class="btn" id="btn-editor-add-text">Добавить текст</button>
+        <label class="btn" for="file-editor">Заменить фото</label>
+      </div>
+
+      <div class="row hidden" id="editor-row-share">
+        <button class="btn" id="btn-editor-share">Отправить в Telegram</button>
+      </div>
+
+      <div class="hidden" id="editor-row-selected">
+        <textarea id="editor-text-input" class="text-input" rows="2"
+                  placeholder="Текст" maxlength="300"></textarea>
+        <div class="slider-row">
+          <label>Размер</label>
+          <input type="range" id="editor-size" min="2" max="40" step="1" />
+        </div>
+        <div class="slider-row">
+          <label>Обводка</label>
+          <input type="range" id="editor-stroke" min="0" max="20" step="1" />
+        </div>
+        <div class="row">
+          <button class="btn" id="btn-editor-delete">Удалить</button>
+          <button class="btn primary" id="btn-editor-done-text">Готово</button>
+        </div>
+      </div>
+
+      <p class="hint" id="editor-hint">Коснитесь текста, чтобы переместить</p>
+    </div>
+  </div>
+
+  <!-- ======================= ДЕМОТИВАТОР ======================= -->
+  <div id="screen-demo" class="screen">
+    <div class="topbar">
+      <button class="text-btn" data-nav="home">Назад</button>
+      <div class="topbar-title">Демотиватор</div>
+      <button class="text-btn" id="btn-demo-save">Сохранить</button>
+    </div>
+
+    <div class="steps">
+      <span class="step" data-step="image">Фото</span>
+      <span class="step" data-step="text">Текст</span>
+      <span class="step" data-step="result">Результат</span>
+    </div>
+
+    <!-- Шаг 1 -->
+    <div class="demo-step active" id="demo-step-image">
+      <div class="canvas-scroll">
+        <div class="empty-state">
+          <p>Фото не выбрано</p>
+        </div>
+      </div>
+      <div class="panel">
+        <label class="btn primary" for="file-demo">Выбрать фото</label>
+      </div>
+    </div>
+
+    <!-- Шаг 2 -->
+    <div class="demo-step" id="demo-step-text">
+      <div class="demo-preview-box">
+        <canvas id="demo-canvas"></canvas>
+      </div>
+      <div class="panel panel-scroll">
+        <div id="demo-layers"></div>
+        <button class="btn" id="btn-demo-add-layer">Добавить слой</button>
+        <div class="row">
+          <button class="btn" data-nav-step="image">Назад</button>
+          <button class="btn primary" data-nav-step="result">Готово</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Шаг 3 -->
+    <div class="demo-step" id="demo-step-result">
+      <div class="demo-preview-box">
+        <canvas id="demo-canvas-2"></canvas>
+      </div>
+      <div class="panel">
+        <div class="row">
+          <button class="btn" id="btn-demo-add-layer-result">Добавить слой</button>
+          <button class="btn" data-nav-step="text">Изменить</button>
+        </div>
+        <div class="row">
+          <button class="btn primary" id="btn-demo-download">Сохранить</button>
+          <button class="btn primary" id="btn-demo-share">В Telegram</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Нативные селекторы фото -->
+  <input type="file" id="file-editor" class="file-input" accept="image/*" />
+  <input type="file" id="file-demo" class="file-input" accept="image/*" />
+
+  <script src="app.js"></script>
+</body>
+</html>
