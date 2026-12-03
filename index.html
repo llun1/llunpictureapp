@@ -30,6 +30,10 @@
           <span class="butterfly" style="left:12%; top:20%; animation-delay:0s;">ƸӜƷ</span>
           <span class="butterfly" style="left:74%; top:28%; animation-delay:4.5s;">ƸӜƷ</span>
           <span class="butterfly" style="left:42%; top:66%; animation-delay:9s;">ƸӜƷ</span>
+          <span class="butterfly" style="left:22%; top:45%; animation-delay:2.2s;">ƸӜƷ</span>
+          <span class="butterfly" style="left:62%; top:12%; animation-delay:6.5s;">ƸӜƷ</span>
+          <span class="butterfly" style="left:84%; top:58%; animation-delay:11s;">ƸӜƷ</span>
+          <span class="butterfly" style="left:33%; top:78%; animation-delay:8s;">ƸӜƷ</span>
         </div>
         <p class="welcome">
           привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
@@ -104,6 +108,7 @@
           <button class="chip" data-format="16:9">16:9</button>
           <button class="chip" data-format="4:3">4:3</button>
           <button class="chip" data-format="3:4">3:4</button>
+          <button class="chip" data-format="free">Свободно</button>
         </div>
         <div class="row">
           <button class="btn active" id="btn-fit-stretch">Растянуть</button>
@@ -182,10 +187,15 @@
         <button class="btn primary" id="btn-editor-text-back">Готово</button>
       </div>
     </div>
+
+    <div class="bottom-bar" id="bottom-bar">
+      <div class="decor-track" id="decor-track-bottom"></div>
+    </div>
   </div>
 
   <textarea id="editor-text-input" class="hidden-input" maxlength="300"></textarea>
 
+  <button id="kbd-paste" class="kbd-paste hidden" type="button">Ctrl+V</button>
   <button id="kbd-close" class="kbd-close hidden" type="button">Готово</button>
 
   <input type="file" id="file-editor" class="file-input" accept="image/*" />

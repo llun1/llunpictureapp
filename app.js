@@ -141,8 +141,11 @@ function randomizeTopbar() {
     parts.push(DECOR[Math.floor(Math.random() * DECOR.length)]);
   }
   const line = parts.join(" ");
-  track.textContent = [line, line, line, line].join("   ");
+  const full = [line, line, line, line].join("   ");
+  track.textContent = full;
   title.classList.add("animating");
+  const bottom = $("decor-track-bottom");
+  if (bottom) bottom.textContent = full;
 }
 
 // ---------- Текст ----------
@@ -407,7 +410,7 @@ function renderEditor() {
 
   // Эффекты накладываются поверх картинки и текста.
   // Во время ввода/перетаскивания пропускаем тяжёлую обработку ради плавности.
-  const skipEffects = editor.dragging || document.activeElement === $("editor-text-input");
+  const skipEffects = editor.mode === "text" || editor.dragging;
   if (!skipEffects) applySurfaceEffects(editorCtx, W, H);
 
   if (editor.selectedId != null) {
@@ -445,7 +448,7 @@ function scheduleRender() {
 function applyFormat() {
   if (!editor.image) return;
   let W, H;
-  if (editor.format === "original") {
+  if (editor.format === "original" || editor.format === "free") {
     W = editor.srcW;
     H = editor.srcH;
   } else {
@@ -478,6 +481,7 @@ function syncEditorUI() {
   toggle("editor-crop", has && m === "crop");
   toggle("text-toolbar", has && m === "text");
   toggle("editor-row-save", has && !m);
+  toggle("bottom-bar", !has);
   $("editor-empty").classList.toggle("hidden", has);
   editorCanvas.classList.toggle("hidden", !has);
 }
@@ -494,7 +498,8 @@ function syncFormatUI() {
   document.querySelectorAll("#format-chips .chip").forEach((c) => {
     c.classList.toggle("active", c.dataset.format === editor.format);
   });
-  $("btn-fit-stretch").classList.add("active");
+  $("btn-fit-stretch").classList.toggle("active", editor.fit !== "crop");
+  $("btn-fit-crop").classList.toggle("active", editor.fit === "crop");
 }
 
 function syncEffectsUI() {
@@ -740,17 +745,22 @@ document.querySelectorAll("#format-chips .chip").forEach((chip) => {
   chip.addEventListener("click", () => {
     editor.format = chip.dataset.format;
     syncFormatUI();
-    applyFormat();
+    if (editor.fit === "crop") enterCropMode();
+    else applyFormat();
   });
 });
 
 $("btn-fit-stretch").addEventListener("click", () => {
   editor.fit = "stretch";
+  editor.crop = null;
   syncFormatUI();
-  renderEditor();
+  applyFormat();
+  syncEditorUI();
 });
 
 $("btn-fit-crop").addEventListener("click", () => {
+  editor.fit = "crop";
+  syncFormatUI();
   enterCropMode();
 });
 
@@ -818,13 +828,14 @@ function enterCropMode() {
   editorCanvas.height = editor.srcH;
 
   let ratio = null;
-  if (editor.format !== "original") {
+  if (editor.format !== "original" && editor.format !== "free") {
     const p = editor.format.split(":");
     ratio = Number(p[0]) / Number(p[1]);
   }
 
   editor.crop = {
     rect: initialCropRect(editor.srcW, editor.srcH, ratio),
+    ratio: ratio,
     action: null,
     startRect: null,
     startPoint: null,
@@ -903,10 +914,23 @@ function handleCropMove(e) {
   let w = s.w;
   let h = s.h;
   const a = editor.crop.action;
+  const ratio = editor.crop.ratio;
 
   if (a === "move") {
     x = clamp(s.x + dx, 0, W - s.w);
     y = clamp(s.y + dy, 0, H - s.h);
+  } else if (ratio) {
+    let nw;
+    if (a.indexOf("e") !== -1) nw = s.w + dx; else nw = s.w - dx;
+    nw = clamp(nw, minSize, W);
+    let nh = nw / ratio;
+    if (nh > H) { nh = H; nw = nh * ratio; }
+    x = a.indexOf("e") !== -1 ? s.x : s.x + s.w - nw;
+    y = a.indexOf("s") !== -1 ? s.y : s.y + s.h - nh;
+    x = clamp(x, 0, W - nw);
+    y = clamp(y, 0, H - nh);
+    w = nw;
+    h = nh;
   } else {
     if (a.indexOf("w") !== -1) { x = clamp(s.x + dx, 0, s.x + s.w - minSize); w = s.x + s.w - x; }
     if (a.indexOf("e") !== -1) { w = clamp(s.w + dx, minSize, W - s.x); }
@@ -1007,8 +1031,8 @@ editorCanvas.addEventListener("pointerdown", (e) => {
   const hit = hitTest(p.x / sx, p.y / sy);
   if (hit) {
     selectText(hit.id, false);
-    if (editor.mode === "text" && document.activeElement !== textInputEl) {
-      textInputEl.focus({ preventScroll: true });
+    if (editor.mode === "text" && document.activeElement === textInputEl) {
+      setTimeout(() => textInputEl.focus({ preventScroll: true }), 0);
     }
     editor.dragging = true;
     editor.dragStart = { px: p.x / sx, py: p.y / sy, tx: hit.x, ty: hit.y };
@@ -1046,6 +1070,7 @@ editorCanvas.addEventListener("touchmove", (e) => {
 // ---------- Клавиатура ----------
 const textInputEl = $("editor-text-input");
 const kbdClose = $("kbd-close");
+const kbdPaste = $("kbd-paste");
 
 function positionKbdClose() {
   const vv = window.visualViewport;
@@ -1057,13 +1082,19 @@ function positionKbdClose() {
   const h = 38;
   const top = vv.offsetTop + vv.height - h - 10;
   const maxTop = (window.innerHeight || vv.height) - h - 10;
-  kbdClose.style.top = Math.max(10, Math.min(Math.round(top), maxTop)) + "px";
+  const safeTop = Math.max(10, Math.min(Math.round(top), maxTop)) + "px";
+  kbdClose.style.top = safeTop;
   kbdClose.style.bottom = "auto";
+  if (kbdPaste) {
+    kbdPaste.style.top = safeTop;
+    kbdPaste.style.bottom = "auto";
+  }
 }
 
 textInputEl.addEventListener("focus", () => {
   document.body.classList.add("kb-open");
   kbdClose.classList.remove("hidden");
+  if (kbdPaste) kbdPaste.classList.remove("hidden");
   positionKbdClose();
   setTimeout(positionKbdClose, 250);
   setTimeout(positionKbdClose, 500);
@@ -1071,6 +1102,7 @@ textInputEl.addEventListener("focus", () => {
 textInputEl.addEventListener("blur", () => {
   document.body.classList.remove("kb-open");
   kbdClose.classList.add("hidden");
+  if (kbdPaste) kbdPaste.classList.add("hidden");
   renderEditor();
 });
 kbdClose.addEventListener("click", (e) => {
@@ -1078,6 +1110,22 @@ kbdClose.addEventListener("click", (e) => {
   e.stopPropagation();
   textInputEl.blur();
 });
+if (kbdPaste) {
+  kbdPaste.addEventListener("click", async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const text = await navigator.clipboard.readText();
+      const t = editor.texts.find((x) => x.id === editor.selectedId);
+      if (t && text) {
+        t.text += text;
+        textInputEl.value = t.text;
+        renderEditor();
+      }
+    } catch (err) { /* ignore */ }
+    textInputEl.focus({ preventScroll: true });
+  });
+}
 if (window.visualViewport) {
   const reposition = () => {
     if (document.activeElement === textInputEl) positionKbdClose();
