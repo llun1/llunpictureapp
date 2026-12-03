@@ -7,7 +7,6 @@
 
 // ---------- Telegram WebApp ----------
 const tg = window.Telegram && window.Telegram.WebApp;
-
 if (tg) {
   try {
     tg.ready();
@@ -31,16 +30,13 @@ function isDarkColor(hex) {
 function applyTheme() {
   const body = document.body;
   body.classList.remove("dark", "light");
-
   if (!tg || !tg.themeParams || !tg.themeParams.bg_color) {
     body.classList.add("dark");
     return;
   }
-
   const p = tg.themeParams;
   const dark = isDarkColor(p.bg_color);
   body.classList.add(dark ? "dark" : "light");
-
   const root = document.documentElement.style;
   root.setProperty("--bg", p.bg_color);
   root.setProperty("--text", p.text_color || (dark ? "#f2f3f5" : "#111315"));
@@ -55,19 +51,27 @@ applyTheme();
 const FONT_STACK = '"Anton", "Impact", "Arial Black", "Arial", sans-serif';
 const MAX_DIM = 1800;
 const DEMO_SIZE = 1080;
+const FORMAT_LONG_SIDE = 1600;
+
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// ---------- Платформа ----------
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/i.test(navigator.userAgent);
+const isMobile = isIOS || isAndroid;
 
 // ---------- DOM ----------
-const $ = (id) => document.getElementById(id);
-
 const screens = {
   home: $("screen-home"),
   editor: $("screen-editor"),
   demo: $("screen-demo"),
 };
 
-// ---------- Canvas ----------
 const editorCanvas = $("editor-canvas");
 const editorCtx = editorCanvas.getContext("2d");
+const SUPPORTS_FILTER = typeof editorCtx.filter === "string";
 
 const demoCanvases = [$("demo-canvas"), $("demo-canvas-2")].map((node) => ({
   node,
@@ -77,22 +81,21 @@ const demoCanvases = [$("demo-canvas"), $("demo-canvas-2")].map((node) => ({
 // ---------- Состояние редактора ----------
 const editor = {
   image: null,
+  srcW: 0,
+  srcH: 0,
+  format: "original",   // original | 1:1 | 4:5 | 9:16 | 16:9 | 4:3 | 3:4
+  fit: "stretch",       // stretch | crop
+  adjust: { brightness: 0, contrast: 0, warmth: 0, grain: 0 },
   texts: [],
   selectedId: null,
+  mode: null,           // null | text | adjust | format
   dragging: false,
   dragStart: null,
 };
 
 let uid = 1;
 function newText(text) {
-  return {
-    id: uid++,
-    text: text,
-    x: 0.5,
-    y: 0.5,
-    fontSize: 0.12,
-    stroke: 0.12,
-  };
+  return { id: uid++, text: text, x: 0.5, y: 0.5, fontSize: 0.12, stroke: 0.12 };
 }
 
 // ---------- Состояние демотиватора ----------
@@ -115,18 +118,14 @@ document.querySelectorAll("[data-nav]").forEach((btn) => {
 
 $("btn-go-editor").addEventListener("click", () => {
   showScreen("editor");
-  syncEditorEmpty();
+  syncEditorUI();
 });
 $("btn-go-demo").addEventListener("click", () => {
   showScreen("demo");
   setDemoStep(demo.image ? "text" : "image");
 });
 
-// ---------- Утилиты текста на canvas ----------
-function fontFor(px) {
-  return `${px}px ${FONT_STACK}`;
-}
-
+// ---------- Текст на canvas ----------
 function renderText(ctx, item, W, H) {
   const fontSize = item.fontSize * H;
   const lines = String(item.text).split("\n");
@@ -136,7 +135,7 @@ function renderText(ctx, item, W, H) {
   const startY = item.y * H - totalH / 2;
 
   ctx.save();
-  ctx.font = fontFor(fontSize);
+  ctx.font = `${fontSize}px ${FONT_STACK}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   ctx.lineJoin = "round";
@@ -158,18 +157,10 @@ function textMetrics(ctx, item, W, H) {
   const lineH = fontSize * 1.12;
   let maxW = 0;
   ctx.save();
-  ctx.font = fontFor(fontSize);
+  ctx.font = `${fontSize}px ${FONT_STACK}`;
   lines.forEach((l) => { maxW = Math.max(maxW, ctx.measureText(l).width); });
   ctx.restore();
-  return {
-    cx: item.x * W,
-    cy: item.y * H,
-    w: maxW,
-    h: lines.length * lineH,
-    fontSize,
-    lineH,
-    lines,
-  };
+  return { cx: item.x * W, cy: item.y * H, w: maxW, h: lines.length * lineH, fontSize, lineH, lines };
 }
 
 function wrapText(ctx, text, maxWidth) {
@@ -178,25 +169,104 @@ function wrapText(ctx, text, maxWidth) {
   let cur = "";
   words.forEach((word) => {
     const test = cur ? cur + " " + word : word;
-    if (ctx.measureText(test).width <= maxWidth || !cur) {
-      cur = test;
-    } else {
-      lines.push(cur);
-      cur = word;
-    }
+    if (ctx.measureText(test).width <= maxWidth || !cur) cur = test;
+    else { lines.push(cur); cur = word; }
   });
   if (cur) lines.push(cur);
   return lines.length ? lines : [];
 }
 
+// ---------- Коррекция фото ----------
+let noiseCanvas = null;
+function getNoiseCanvas() {
+  if (noiseCanvas) return noiseCanvas;
+  const n = 160;
+  const c = document.createElement("canvas");
+  c.width = c.height = n;
+  const x = c.getContext("2d");
+  const data = x.createImageData(n, n);
+  for (let i = 0; i < data.data.length; i += 4) {
+    const v = 128 + (Math.random() * 2 - 1) * 127;
+    data.data[i] = data.data[i + 1] = data.data[i + 2] = v;
+    data.data[i + 3] = 255;
+  }
+  x.putImageData(data, 0, 0);
+  noiseCanvas = c;
+  return c;
+}
+
+function buildFilter() {
+  const b = clamp(1 + editor.adjust.brightness, 0, 3);
+  const c = clamp(1 + editor.adjust.contrast, 0, 3);
+  return `brightness(${b}) contrast(${c})`;
+}
+
+function applyWarmth(ctx, W, H) {
+  const w = editor.adjust.warmth;
+  if (!w) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "soft-light";
+  ctx.globalAlpha = Math.min(0.55, Math.abs(w) * 0.55);
+  ctx.fillStyle = w > 0 ? "#ff7a00" : "#2f6bff";
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+function applyGrain(ctx, W, H) {
+  const g = editor.adjust.grain;
+  if (!g) return;
+  const pattern = ctx.createPattern(getNoiseCanvas(), "repeat");
+  if (!pattern) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "overlay";
+  ctx.globalAlpha = Math.min(0.5, g * 0.5);
+  ctx.fillStyle = pattern;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+function drawBaseImage(ctx, W, H) {
+  const img = editor.image;
+  const iw = img.naturalWidth;
+  const ih = img.naturalHeight;
+
+  ctx.save();
+  if (SUPPORTS_FILTER) ctx.filter = buildFilter();
+
+  if (editor.format === "original" || editor.fit === "stretch") {
+    // растягиваем на весь холст — без обрезки (для квадрата и пресетов)
+    ctx.drawImage(img, 0, 0, W, H);
+  } else {
+    // обрезка: заполняем кадр с сохранением пропорций
+    const s = Math.max(W / iw, H / ih);
+    const dw = iw * s;
+    const dh = ih * s;
+    ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  }
+
+  ctx.restore();
+  applyWarmth(ctx, W, H);
+  applyGrain(ctx, W, H);
+}
+
 // ---------- Рендер редактора ----------
+let renderPending = false;
+function scheduleRender() {
+  if (renderPending) return;
+  renderPending = true;
+  requestAnimationFrame(() => {
+    renderPending = false;
+    renderEditor();
+  });
+}
+
 function renderEditor() {
   const W = editorCanvas.width;
   const H = editorCanvas.height;
   if (!editor.image || !W || !H) return;
 
   editorCtx.clearRect(0, 0, W, H);
-  editorCtx.drawImage(editor.image, 0, 0, W, H);
+  drawBaseImage(editorCtx, W, H);
   editor.texts.forEach((t) => renderText(editorCtx, t, W, H));
 
   if (editor.selectedId != null) {
@@ -215,30 +285,61 @@ function renderEditor() {
   }
 }
 
-function syncEditorEmpty() {
-  const hasImg = !!editor.image;
-  $("editor-empty").classList.toggle("hidden", hasImg);
-  editorCanvas.classList.toggle("hidden", !hasImg);
-  $("editor-row-photo").classList.toggle("hidden", hasImg);
-  $("editor-row-add").classList.toggle("hidden", !hasImg);
-  $("editor-row-share").classList.toggle("hidden", !hasImg);
-  $("editor-row-selected").classList.toggle("hidden", editor.selectedId == null);
-  $("editor-hint").classList.toggle("hidden", !hasImg || editor.selectedId != null);
-}
-
-function setSelectedText(id) {
-  editor.selectedId = id;
-  const t = editor.texts.find((x) => x.id === id);
-  if (t) {
-    $("editor-text-input").value = t.text;
-    $("editor-size").value = Math.round(t.fontSize * 100);
-    $("editor-stroke").value = Math.round(t.stroke * 100);
+function applyFormat() {
+  if (!editor.image) return;
+  let W, H;
+  if (editor.format === "original") {
+    W = editor.srcW;
+    H = editor.srcH;
+  } else {
+    const parts = editor.format.split(":");
+    const a = Number(parts[0]);
+    const b = Number(parts[1]);
+    const long = Math.max(a, b);
+    W = Math.round((FORMAT_LONG_SIDE * a) / long);
+    H = Math.round((FORMAT_LONG_SIDE * b) / long);
   }
-  syncEditorEmpty();
+  editorCanvas.width = W;
+  editorCanvas.height = H;
   renderEditor();
 }
 
-// ---------- Загрузка фото в редактор ----------
+// ---------- UI редактора ----------
+function toggle(id, show) {
+  const el = $(id);
+  if (el) el.classList.toggle("hidden", !show);
+}
+
+function syncEditorUI() {
+  const has = !!editor.image;
+  const m = editor.mode;
+  toggle("editor-row-photo", !has);
+  toggle("editor-main", has && !m);
+  toggle("editor-adjust", has && m === "adjust");
+  toggle("editor-format", has && m === "format");
+  toggle("editor-selected", has && m === "text");
+  toggle("editor-row-save", has);
+  toggle("editor-hint", has && !m);
+  $("editor-empty").classList.toggle("hidden", has);
+  editorCanvas.classList.toggle("hidden", !has);
+}
+
+function syncAdjustUI() {
+  $("adj-brightness").value = Math.round(editor.adjust.brightness * 100);
+  $("adj-contrast").value = Math.round(editor.adjust.contrast * 100);
+  $("adj-warmth").value = Math.round(editor.adjust.warmth * 50);
+  $("adj-grain").value = Math.round(editor.adjust.grain * 100);
+}
+
+function syncFormatUI() {
+  document.querySelectorAll("#format-chips .chip").forEach((c) => {
+    c.classList.toggle("active", c.dataset.format === editor.format);
+  });
+  $("btn-fit-stretch").classList.toggle("active", editor.fit === "stretch");
+  $("btn-fit-crop").classList.toggle("active", editor.fit === "crop");
+}
+
+// ---------- Загрузка фото ----------
 function loadImageIntoEditor(file) {
   const url = URL.createObjectURL(file);
   const img = new Image();
@@ -247,15 +348,19 @@ function loadImageIntoEditor(file) {
     let w = img.naturalWidth;
     let h = img.naturalHeight;
     const scale = Math.min(1, MAX_DIM / Math.max(w, h));
-    w = Math.max(1, Math.round(w * scale));
-    h = Math.max(1, Math.round(h * scale));
-    editorCanvas.width = w;
-    editorCanvas.height = h;
+    editor.srcW = Math.max(1, Math.round(w * scale));
+    editor.srcH = Math.max(1, Math.round(h * scale));
     editor.image = img;
+    editor.format = "original";
+    editor.fit = "stretch";
+    editor.adjust = { brightness: 0, contrast: 0, warmth: 0, grain: 0 };
     editor.texts = [];
     editor.selectedId = null;
-    syncEditorEmpty();
-    renderEditor();
+    editor.mode = null;
+    syncAdjustUI();
+    syncFormatUI();
+    applyFormat();
+    syncEditorUI();
   };
   img.onerror = () => URL.revokeObjectURL(url);
   img.src = url;
@@ -267,13 +372,35 @@ $("file-editor").addEventListener("change", (e) => {
   e.target.value = "";
 });
 
-// ---------- Текст в редакторе ----------
+// ---------- Текстовые слои ----------
+function selectText(id) {
+  editor.selectedId = id;
+  editor.mode = "text";
+  const t = editor.texts.find((x) => x.id === id);
+  if (t) {
+    $("editor-text-input").value = t.text;
+    $("editor-size").value = Math.round(t.fontSize * 100);
+    $("editor-stroke").value = Math.round(t.stroke * 100);
+  }
+  syncEditorUI();
+  renderEditor();
+}
+
+$("btn-editor-edit-text").addEventListener("click", () => {
+  let t = editor.texts[editor.texts.length - 1];
+  if (!t) {
+    t = newText("ТЕКСТ");
+    editor.texts.push(t);
+  }
+  selectText(t.id);
+  $("editor-text-input").focus();
+  $("editor-text-input").select();
+});
+
 $("btn-editor-add-text").addEventListener("click", () => {
   const t = newText("ТЕКСТ");
   editor.texts.push(t);
-  setSelectedText(t.id);
-  $("editor-text-input").focus();
-  $("editor-text-input").select();
+  selectText(t.id);
 });
 
 $("editor-text-input").addEventListener("input", (e) => {
@@ -294,18 +421,86 @@ $("editor-stroke").addEventListener("input", (e) => {
 $("btn-editor-delete").addEventListener("click", () => {
   editor.texts = editor.texts.filter((x) => x.id !== editor.selectedId);
   editor.selectedId = null;
-  syncEditorEmpty();
+  editor.mode = null;
+  syncEditorUI();
   renderEditor();
 });
 
 $("btn-editor-done-text").addEventListener("click", () => {
   $("editor-text-input").blur();
   editor.selectedId = null;
-  syncEditorEmpty();
+  editor.mode = null;
+  syncEditorUI();
   renderEditor();
 });
 
-// ---------- Перетаскивание текста ----------
+// ---------- Инструменты ----------
+$("btn-editor-adjust").addEventListener("click", () => {
+  editor.mode = "adjust";
+  syncAdjustUI();
+  syncEditorUI();
+});
+
+$("btn-editor-format").addEventListener("click", () => {
+  editor.mode = "format";
+  syncFormatUI();
+  syncEditorUI();
+});
+
+$("adj-brightness").addEventListener("input", (e) => {
+  editor.adjust.brightness = Number(e.target.value) / 100;
+  scheduleRender();
+});
+$("adj-contrast").addEventListener("input", (e) => {
+  editor.adjust.contrast = Number(e.target.value) / 100;
+  scheduleRender();
+});
+$("adj-warmth").addEventListener("input", (e) => {
+  editor.adjust.warmth = Number(e.target.value) / 50;
+  scheduleRender();
+});
+$("adj-grain").addEventListener("input", (e) => {
+  editor.adjust.grain = Number(e.target.value) / 100;
+  scheduleRender();
+});
+
+$("btn-adjust-reset").addEventListener("click", () => {
+  editor.adjust = { brightness: 0, contrast: 0, warmth: 0, grain: 0 };
+  syncAdjustUI();
+  renderEditor();
+});
+
+$("btn-adjust-done").addEventListener("click", () => {
+  editor.mode = null;
+  syncEditorUI();
+});
+
+document.querySelectorAll("#format-chips .chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    editor.format = chip.dataset.format;
+    syncFormatUI();
+    applyFormat();
+  });
+});
+
+$("btn-fit-stretch").addEventListener("click", () => {
+  editor.fit = "stretch";
+  syncFormatUI();
+  renderEditor();
+});
+
+$("btn-fit-crop").addEventListener("click", () => {
+  editor.fit = "crop";
+  syncFormatUI();
+  renderEditor();
+});
+
+$("btn-format-done").addEventListener("click", () => {
+  editor.mode = null;
+  syncEditorUI();
+});
+
+// ---------- Перетаскивание ----------
 function canvasPoint(e) {
   const rect = editorCanvas.getBoundingClientRect();
   return {
@@ -324,15 +519,11 @@ function hitTest(px, py) {
     if (
       px >= m.cx - m.w / 2 - pad && px <= m.cx + m.w / 2 + pad &&
       py >= m.cy - m.h / 2 - pad && py <= m.cy + m.h / 2 + pad
-    ) {
-      return t;
-    }
+    ) return t;
   }
   return null;
 }
 
-// В Telegram вертикальный свайп сворачивает mini app — блокируем его
-// на время перетаскивания текста.
 function lockVerticalSwipe(lock) {
   if (!tg) return;
   try {
@@ -348,12 +539,13 @@ editorCanvas.addEventListener("pointerdown", (e) => {
   const p = canvasPoint(e);
   const hit = hitTest(p.x, p.y);
   if (hit) {
-    setSelectedText(hit.id);
+    selectText(hit.id);
     editor.dragging = true;
     editor.dragStart = { px: p.x, py: p.y, tx: hit.x, ty: hit.y };
   } else {
     editor.selectedId = null;
-    syncEditorEmpty();
+    editor.mode = null;
+    syncEditorUI();
     renderEditor();
   }
 });
@@ -365,8 +557,8 @@ editorCanvas.addEventListener("pointermove", (e) => {
   const p = canvasPoint(e);
   const W = editorCanvas.width;
   const H = editorCanvas.height;
-  t.x = Math.min(1, Math.max(0, editor.dragStart.tx + (p.x - editor.dragStart.px) / W));
-  t.y = Math.min(1, Math.max(0, editor.dragStart.ty + (p.y - editor.dragStart.py) / H));
+  t.x = clamp(editor.dragStart.tx + (p.x - editor.dragStart.px) / W, 0, 1);
+  t.y = clamp(editor.dragStart.ty + (p.y - editor.dragStart.py) / H, 0, 1);
   renderEditor();
 });
 
@@ -375,19 +567,14 @@ function endDrag() {
   editor.dragStart = null;
   lockVerticalSwipe(false);
 }
-
 editorCanvas.addEventListener("pointerup", endDrag);
 editorCanvas.addEventListener("pointercancel", endDrag);
 
-// Страховка для iOS: не даём странице прокручиваться при жесте по холсту
 editorCanvas.addEventListener("touchmove", (e) => {
   if (editor.dragging) e.preventDefault();
 }, { passive: false });
 
-// ---------- Сохранение и отправка ----------
-const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-
+// ---------- Сохранение / копирование ----------
 let toastTimer = null;
 function toast(msg) {
   const el = $("toast");
@@ -411,7 +598,6 @@ function dataURLtoFile(dataURL, filename) {
   return new File([dataURLtoBlob(dataURL)], filename, { type: "image/png" });
 }
 
-// Прямое скачивание (Windows, macOS, Android в браузере, Chrome/Edge/Firefox)
 function downloadBlob(dataURL, filename) {
   try {
     const url = URL.createObjectURL(dataURLtoBlob(dataURL));
@@ -430,9 +616,6 @@ function downloadBlob(dataURL, filename) {
   }
 }
 
-// Системный шит-лист с файлом. На iOS/Android содержит «Сохранить изображение»
-// и выбор чата Telegram — единственный надёжный путь в WebView.
-// Возвращает: "ok" | "cancelled" | "unsupported" | "failed"
 async function tryShareFile(file) {
   if (!navigator.canShare || !navigator.share) return "unsupported";
   try {
@@ -449,54 +632,53 @@ async function tryShareFile(file) {
   }
 }
 
-async function saveImage(dataURL, filename) {
-  const file = dataURLtoFile(dataURL, filename);
+async function copyImage(dataURL) {
+  try {
+    if (!navigator.clipboard || typeof ClipboardItem === "undefined") return false;
+    const blob = dataURLtoBlob(dataURL);
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+    toast("Скопировано");
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
 
-  // iOS и Telegram: <a download> игнорируется (картинка открывается на весь
-  // экран), поэтому сначала системный шит-лист «Сохранить изображение».
-  if (isIOS || tg) {
+async function saveAction(dataURL, filename) {
+  if (isIOS) {
+    const file = dataURLtoFile(dataURL, filename);
     const r = await tryShareFile(file);
-    if (r === "ok" || r === "cancelled") { toast("Готово"); return true; }
+    if (r === "ok" || r === "cancelled") { toast("Готово"); return; }
+    if (downloadBlob(dataURL, filename)) { toast("Скачивание файла"); return; }
+    toast("Не удалось сохранить");
+    return;
   }
 
-  // Windows / macOS / Android в браузере — обычное скачивание файла
-  if (downloadBlob(dataURL, filename)) { toast("Скачивание файла"); return true; }
+  if (isAndroid) {
+    if (downloadBlob(dataURL, filename)) { toast("Скачивание файла"); return; }
+    const file = dataURLtoFile(dataURL, filename);
+    const r = await tryShareFile(file);
+    toast(r === "ok" || r === "cancelled" ? "Готово" : "Не удалось");
+    return;
+  }
 
-  // Последняя попытка — шит-лист
-  const r = await tryShareFile(file);
-  if (r === "ok" || r === "cancelled") { toast("Готово"); return true; }
-
+  // Десктоп: копируем в буфер обмена (не открываем AirDrop/Mail/Notes)
+  if (await copyImage(dataURL)) return;
+  if (downloadBlob(dataURL, filename)) { toast("Скачивание файла"); return; }
   toast("Не удалось сохранить");
-  return false;
 }
 
-async function shareImage(dataURL, filename) {
-  const file = dataURLtoFile(dataURL, filename);
-
-  // Шит-лист: выбор приложения/чата Telegram для пересылки фото
-  const r = await tryShareFile(file);
-  if (r === "ok" || r === "cancelled") return true;
-
-  // Нет Web Share — хотя бы скачаем файл
-  if (downloadBlob(dataURL, filename)) { toast("Скачивание файла"); return true; }
-  toast("Не удалось отправить");
-  return false;
-}
-
-// ---------- Кнопки сохранения ----------
-function editorDataURL() {
-  if (!editor.image) return null;
-  return editorCanvas.toDataURL("image/png");
+function setSaveLabels() {
+  const label = isMobile ? "Сохранить" : "Копировать";
+  const e = $("btn-editor-save");
+  const d = $("btn-demo-save");
+  if (e) e.textContent = label;
+  if (d) d.textContent = label;
 }
 
 $("btn-editor-save").addEventListener("click", async () => {
-  const dataURL = editorDataURL();
-  if (dataURL) await saveImage(dataURL, "meme.png");
-});
-
-$("btn-editor-share").addEventListener("click", async () => {
-  const dataURL = editorDataURL();
-  if (dataURL) await shareImage(dataURL, "meme.png");
+  if (!editor.image) return;
+  await saveAction(editorCanvas.toDataURL("image/png"), "meme.png");
 });
 
 // ---------- ДЕМОТИВАТОР ----------
@@ -514,12 +696,8 @@ function setDemoStep(step) {
     else if (idx < cur) s.classList.add("done");
   });
 
-  if (step === "text") {
-    renderLayersUI();
-    renderDemo();
-  } else if (step === "result") {
-    renderDemo();
-  }
+  if (step === "text") { renderLayersUI(); renderDemo(); }
+  else if (step === "result") renderDemo();
 }
 
 document.querySelectorAll("[data-nav-step]").forEach((btn) => {
@@ -541,7 +719,6 @@ $("file-demo").addEventListener("change", (e) => {
   img.src = url;
 });
 
-// ---------- Слои демотиватора ----------
 $("btn-demo-add-layer").addEventListener("click", () => {
   demo.layers.push({ id: layerUid++, text: "" });
   renderLayersUI();
@@ -603,19 +780,9 @@ function renderLayersUI() {
   });
 }
 
-$("btn-demo-download").addEventListener("click", async () => {
-  if (!demo.image) return;
-  await saveImage(demoCanvases[0].node.toDataURL("image/png"), "demotivator.png");
-});
-
-$("btn-demo-share").addEventListener("click", async () => {
-  if (!demo.image) return;
-  await shareImage(demoCanvases[0].node.toDataURL("image/png"), "demotivator.png");
-});
-
 $("btn-demo-save").addEventListener("click", async () => {
   if (!demo.image) return;
-  await saveImage(demoCanvases[0].node.toDataURL("image/png"), "demotivator.png");
+  await saveAction(demoCanvases[1].node.toDataURL("image/png"), "demotivator.png");
 });
 
 // ---------- Рендер демотиватора ----------
@@ -652,7 +819,7 @@ function drawDemotivator(ctx, S) {
     const big = i === 0;
     const fs = big ? titleFont : bodyFont;
     ctx.save();
-    ctx.font = fontFor(fs);
+    ctx.font = `${fs}px ${FONT_STACK}`;
     const lines = wrapText(ctx, l.text.trim(), cw);
     ctx.restore();
     const lh = fs * (big ? 1.16 : 1.22);
@@ -661,7 +828,6 @@ function drawDemotivator(ctx, S) {
 
   const gap = S * 0.024;
   const textTotal = items.reduce((a, it) => a + it.h, 0) + gap * Math.max(0, items.length - 1);
-
   const imgAreaH = Math.max(ch * 0.22, ch - textTotal);
 
   const iw = demo.image.naturalWidth;
@@ -686,7 +852,7 @@ function drawDemotivator(ctx, S) {
   let y = cy + imgAreaH + gap * 0.6;
 
   items.forEach((it, i) => {
-    ctx.font = fontFor(it.fs);
+    ctx.font = `${it.fs}px ${FONT_STACK}`;
     ctx.lineWidth = Math.max(it.fs * 0.13, 3);
     it.lines.forEach((line) => {
       ctx.strokeText(line, S / 2, y);
@@ -708,7 +874,8 @@ async function init() {
     }
   } catch (e) { /* ignore */ }
 
-  syncEditorEmpty();
+  setSaveLabels();
+  syncEditorUI();
   renderLayersUI();
   setDemoStep("image");
 }

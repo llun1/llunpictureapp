@@ -7,10 +7,8 @@
   <meta name="theme-color" content="#0e0f11" />
   <title>Meme Studio</title>
 
-  <!-- Telegram Mini App SDK -->
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 
-  <!-- Шрифт в стиле Impact (Anton — свободная замена, визуально идентичен) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&display=swap" rel="stylesheet" />
@@ -27,7 +25,7 @@
 
       <button class="list-btn" id="btn-go-editor">
         <span class="list-title">Создать мем</span>
-        <span class="list-desc">Фото, текст, обводка</span>
+        <span class="list-desc">Фото, коррекция, текст</span>
       </button>
 
       <button class="list-btn" id="btn-go-demo">
@@ -42,7 +40,7 @@
     <div class="topbar">
       <button class="text-btn" data-nav="home">Назад</button>
       <div class="topbar-title">Мем</div>
-      <button class="text-btn" id="btn-editor-save">Сохранить</button>
+      <div class="text-btn spacer"></div>
     </div>
 
     <div class="canvas-scroll">
@@ -57,16 +55,60 @@
         <label class="btn primary" for="file-editor">Выбрать фото</label>
       </div>
 
-      <div class="row hidden" id="editor-row-add">
-        <button class="btn" id="btn-editor-add-text">Добавить текст</button>
-        <label class="btn" for="file-editor">Заменить фото</label>
+      <div class="stack hidden" id="editor-main">
+        <div class="row">
+          <button class="btn" id="btn-editor-edit-text">Редактировать</button>
+          <label class="btn" for="file-editor">Заменить фото</label>
+        </div>
+        <div class="row">
+          <button class="btn" id="btn-editor-adjust">Коррекция</button>
+          <button class="btn" id="btn-editor-format">Формат</button>
+        </div>
       </div>
 
-      <div class="row hidden" id="editor-row-share">
-        <button class="btn" id="btn-editor-share">Отправить в Telegram</button>
+      <div class="stack hidden" id="editor-adjust">
+        <div class="slider-row">
+          <label>Яркость</label>
+          <input type="range" id="adj-brightness" min="-50" max="50" step="1" value="0" />
+        </div>
+        <div class="slider-row">
+          <label>Контраст</label>
+          <input type="range" id="adj-contrast" min="-50" max="50" step="1" value="0" />
+        </div>
+        <div class="slider-row">
+          <label>Теплота</label>
+          <input type="range" id="adj-warmth" min="-50" max="50" step="1" value="0" />
+        </div>
+        <div class="slider-row">
+          <label>Зерно</label>
+          <input type="range" id="adj-grain" min="0" max="100" step="1" value="0" />
+        </div>
+        <div class="row">
+          <button class="btn" id="btn-adjust-reset">Сбросить</button>
+          <button class="btn primary" id="btn-adjust-done">Готово</button>
+        </div>
       </div>
 
-      <div class="hidden" id="editor-row-selected">
+      <div class="stack hidden" id="editor-format">
+        <div class="chips" id="format-chips">
+          <button class="chip active" data-format="original">Оригинал</button>
+          <button class="chip" data-format="1:1">1:1</button>
+          <button class="chip" data-format="4:5">4:5</button>
+          <button class="chip" data-format="9:16">9:16</button>
+          <button class="chip" data-format="16:9">16:9</button>
+          <button class="chip" data-format="4:3">4:3</button>
+          <button class="chip" data-format="3:4">3:4</button>
+        </div>
+        <div class="row">
+          <button class="btn active" id="btn-fit-stretch">Растянуть</button>
+          <button class="btn" id="btn-fit-crop">Обрезать</button>
+        </div>
+        <div class="row">
+          <button class="btn primary" id="btn-format-done">Готово</button>
+        </div>
+      </div>
+
+      <div class="stack hidden" id="editor-selected">
         <textarea id="editor-text-input" class="text-input" rows="2"
                   placeholder="Текст" maxlength="300"></textarea>
         <div class="slider-row">
@@ -79,8 +121,13 @@
         </div>
         <div class="row">
           <button class="btn" id="btn-editor-delete">Удалить</button>
+          <button class="btn" id="btn-editor-add-text">Добавить</button>
           <button class="btn primary" id="btn-editor-done-text">Готово</button>
         </div>
+      </div>
+
+      <div class="row hidden" id="editor-row-save">
+        <button class="btn primary" id="btn-editor-save">Сохранить</button>
       </div>
 
       <p class="hint" id="editor-hint">Коснитесь текста, чтобы переместить</p>
@@ -92,7 +139,7 @@
     <div class="topbar">
       <button class="text-btn" data-nav="home">Назад</button>
       <div class="topbar-title">Демотиватор</div>
-      <button class="text-btn" id="btn-demo-save">Сохранить</button>
+      <div class="text-btn spacer"></div>
     </div>
 
     <div class="steps">
@@ -101,7 +148,6 @@
       <span class="step" data-step="result">Результат</span>
     </div>
 
-    <!-- Шаг 1 -->
     <div class="demo-step active" id="demo-step-image">
       <div class="canvas-scroll">
         <div class="empty-state">
@@ -113,7 +159,6 @@
       </div>
     </div>
 
-    <!-- Шаг 2 -->
     <div class="demo-step" id="demo-step-text">
       <div class="demo-preview-box">
         <canvas id="demo-canvas"></canvas>
@@ -128,7 +173,6 @@
       </div>
     </div>
 
-    <!-- Шаг 3 -->
     <div class="demo-step" id="demo-step-result">
       <div class="demo-preview-box">
         <canvas id="demo-canvas-2"></canvas>
@@ -139,14 +183,12 @@
           <button class="btn" data-nav-step="text">Изменить</button>
         </div>
         <div class="row">
-          <button class="btn primary" id="btn-demo-download">Сохранить</button>
-          <button class="btn primary" id="btn-demo-share">В Telegram</button>
+          <button class="btn primary" id="btn-demo-save">Сохранить</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Нативные селекторы фото -->
   <input type="file" id="file-editor" class="file-input" accept="image/*" />
   <input type="file" id="file-demo" class="file-input" accept="image/*" />
 
