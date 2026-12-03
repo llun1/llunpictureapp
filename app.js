@@ -331,8 +331,19 @@ function hitTest(px, py) {
   return null;
 }
 
+// В Telegram вертикальный свайп сворачивает mini app — блокируем его
+// на время перетаскивания текста.
+function lockVerticalSwipe(lock) {
+  if (!tg) return;
+  try {
+    if (lock && typeof tg.disableVerticalSwipes === "function") tg.disableVerticalSwipes();
+    else if (!lock && typeof tg.enableVerticalSwipes === "function") tg.enableVerticalSwipes();
+  } catch (e) { /* ignore */ }
+}
+
 editorCanvas.addEventListener("pointerdown", (e) => {
   if (!editor.image) return;
+  lockVerticalSwipe(true);
   editorCanvas.setPointerCapture(e.pointerId);
   const p = canvasPoint(e);
   const hit = hitTest(p.x, p.y);
@@ -359,10 +370,34 @@ editorCanvas.addEventListener("pointermove", (e) => {
   renderEditor();
 });
 
-editorCanvas.addEventListener("pointerup", () => { editor.dragging = false; editor.dragStart = null; });
-editorCanvas.addEventListener("pointercancel", () => { editor.dragging = false; editor.dragStart = null; });
+function endDrag() {
+  editor.dragging = false;
+  editor.dragStart = null;
+  lockVerticalSwipe(false);
+}
+
+editorCanvas.addEventListener("pointerup", endDrag);
+editorCanvas.addEventListener("pointercancel", endDrag);
+
+// Страховка для iOS: не даём странице прокручиваться при жесте по холсту
+editorCanvas.addEventListener("touchmove", (e) => {
+  if (editor.dragging) e.preventDefault();
+}, { passive: false });
 
 // ---------- Сохранение и отправка ----------
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+let toastTimer = null;
+function toast(msg) {
+  const el = $("toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+}
+
 function dataURLtoBlob(dataURL) {
   const parts = dataURL.split(",");
   const mime = (parts[0].match(/:(.*?);/) || [])[1] || "image/png";
@@ -372,38 +407,80 @@ function dataURLtoBlob(dataURL) {
   return new Blob([arr], { type: mime });
 }
 
-function saveImage(dataURL, filename) {
+function dataURLtoFile(dataURL, filename) {
+  return new File([dataURLtoBlob(dataURL)], filename, { type: "image/png" });
+}
+
+// Прямое скачивание (Windows, macOS, Android в браузере, Chrome/Edge/Firefox)
+function downloadBlob(dataURL, filename) {
   try {
-    const blob = dataURLtoBlob(dataURL);
-    const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(dataURLtoBlob(dataURL));
     const a = document.createElement("a");
     a.href = url;
     a.download = filename;
     a.rel = "noopener";
+    a.style.display = "none";
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
     return true;
-  } catch (err) {
+  } catch (e) {
     return false;
   }
 }
 
-async function shareImage(dataURL, filename) {
+// Системный шит-лист с файлом. На iOS/Android содержит «Сохранить изображение»
+// и выбор чата Telegram — единственный надёжный путь в WebView.
+// Возвращает: "ok" | "cancelled" | "unsupported" | "failed"
+async function tryShareFile(file) {
+  if (!navigator.canShare || !navigator.share) return "unsupported";
   try {
-    const blob = dataURLtoBlob(dataURL);
-    const file = new File([blob], filename, { type: "image/png" });
-    if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file] });
-        return true;
-      } catch (err) {
-        if (err && err.name === "AbortError") return true;
-      }
-    }
-  } catch (err) { /* fallthrough */ }
-  return saveImage(dataURL, filename);
+    if (!navigator.canShare({ files: [file] })) return "unsupported";
+  } catch (e) {
+    return "unsupported";
+  }
+  try {
+    await navigator.share({ files: [file] });
+    return "ok";
+  } catch (err) {
+    if (err && err.name === "AbortError") return "cancelled";
+    return "failed";
+  }
+}
+
+async function saveImage(dataURL, filename) {
+  const file = dataURLtoFile(dataURL, filename);
+
+  // iOS и Telegram: <a download> игнорируется (картинка открывается на весь
+  // экран), поэтому сначала системный шит-лист «Сохранить изображение».
+  if (isIOS || tg) {
+    const r = await tryShareFile(file);
+    if (r === "ok" || r === "cancelled") { toast("Готово"); return true; }
+  }
+
+  // Windows / macOS / Android в браузере — обычное скачивание файла
+  if (downloadBlob(dataURL, filename)) { toast("Скачивание файла"); return true; }
+
+  // Последняя попытка — шит-лист
+  const r = await tryShareFile(file);
+  if (r === "ok" || r === "cancelled") { toast("Готово"); return true; }
+
+  toast("Не удалось сохранить");
+  return false;
+}
+
+async function shareImage(dataURL, filename) {
+  const file = dataURLtoFile(dataURL, filename);
+
+  // Шит-лист: выбор приложения/чата Telegram для пересылки фото
+  const r = await tryShareFile(file);
+  if (r === "ok" || r === "cancelled") return true;
+
+  // Нет Web Share — хотя бы скачаем файл
+  if (downloadBlob(dataURL, filename)) { toast("Скачивание файла"); return true; }
+  toast("Не удалось отправить");
+  return false;
 }
 
 // ---------- Кнопки сохранения ----------
@@ -412,14 +489,14 @@ function editorDataURL() {
   return editorCanvas.toDataURL("image/png");
 }
 
-$("btn-editor-save").addEventListener("click", () => {
+$("btn-editor-save").addEventListener("click", async () => {
   const dataURL = editorDataURL();
-  if (dataURL) saveImage(dataURL, "meme.png");
+  if (dataURL) await saveImage(dataURL, "meme.png");
 });
 
-$("btn-editor-share").addEventListener("click", () => {
+$("btn-editor-share").addEventListener("click", async () => {
   const dataURL = editorDataURL();
-  if (dataURL) shareImage(dataURL, "meme.png");
+  if (dataURL) await shareImage(dataURL, "meme.png");
 });
 
 // ---------- ДЕМОТИВАТОР ----------
@@ -526,19 +603,19 @@ function renderLayersUI() {
   });
 }
 
-$("btn-demo-download").addEventListener("click", () => {
+$("btn-demo-download").addEventListener("click", async () => {
   if (!demo.image) return;
-  saveImage(demoCanvases[0].node.toDataURL("image/png"), "demotivator.png");
+  await saveImage(demoCanvases[0].node.toDataURL("image/png"), "demotivator.png");
 });
 
-$("btn-demo-share").addEventListener("click", () => {
+$("btn-demo-share").addEventListener("click", async () => {
   if (!demo.image) return;
-  shareImage(demoCanvases[0].node.toDataURL("image/png"), "demotivator.png");
+  await shareImage(demoCanvases[0].node.toDataURL("image/png"), "demotivator.png");
 });
 
-$("btn-demo-save").addEventListener("click", () => {
+$("btn-demo-save").addEventListener("click", async () => {
   if (!demo.image) return;
-  saveImage(demoCanvases[0].node.toDataURL("image/png"), "demotivator.png");
+  await saveImage(demoCanvases[0].node.toDataURL("image/png"), "demotivator.png");
 });
 
 // ---------- Рендер демотиватора ----------
