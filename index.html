@@ -5,7 +5,7 @@
   <meta name="viewport"
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#ffd6ef" />
-  <title>Meme Studio</title>
+  <title>ЛлуньСердечкоКартинки</title>
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 
@@ -20,11 +20,11 @@
   <!-- ======================= ГЛАВНЫЙ ЭКРАН ======================= -->
   <div id="screen-home" class="screen active">
     <div class="home-inner">
-      <div class="wordmark">Meme Studio</div>
-      <p class="tagline">Редактор мемов и демотиваторов</p>
+      <div class="wordmark">ЛлуньСердечкоКартинки</div>
+      <p class="tagline">Редактор картинок и демотиваторов</p>
 
       <button class="list-btn" id="btn-go-editor">
-        <span class="list-title">Создать мем</span>
+        <span class="list-title">Создать картинку</span>
         <span class="list-desc">Фото, коррекция, текст</span>
       </button>
 
@@ -39,7 +39,7 @@
   <div id="screen-editor" class="screen">
     <div class="topbar">
       <button class="text-btn" data-nav="home">Назад</button>
-      <div class="topbar-title">Мем</div>
+      <div class="topbar-title">Картинка</div>
       <div class="text-btn spacer"></div>
     </div>
 
@@ -63,6 +63,9 @@
         <div class="row">
           <button class="btn" id="btn-editor-adjust">Коррекция</button>
           <button class="btn" id="btn-editor-format">Формат</button>
+        </div>
+        <div class="row">
+          <button class="btn" id="btn-editor-effects">Эффекты</button>
         </div>
       </div>
 
@@ -112,6 +115,28 @@
         </div>
       </div>
 
+      <div class="stack hidden" id="editor-effects">
+        <div class="slider-row">
+          <label>Абберация</label>
+          <input type="range" id="fx-aberration" min="0" max="100" step="1" value="0" />
+        </div>
+        <div class="slider-row">
+          <label>Зашакалить</label>
+          <input type="range" id="fx-jpeg" min="0" max="100" step="1" value="0" />
+        </div>
+        <div class="slider-row">
+          <label>Dithering</label>
+          <input type="range" id="fx-dither" min="0" max="100" step="1" value="0" />
+        </div>
+        <div class="row">
+          <button class="btn" id="btn-fx-negative">Негатив</button>
+          <button class="btn" id="btn-fx-reset">Сбросить</button>
+        </div>
+        <div class="row">
+          <button class="btn primary" id="btn-fx-done">Готово</button>
+        </div>
+      </div>
+
       <div class="stack hidden" id="editor-crop">
         <p class="hint" style="margin:0">Перетащите рамку, чтобы выбрать область</p>
         <div class="row">
@@ -149,6 +174,7 @@
           <input type="range" id="editor-stroke" min="0" max="20" step="1" />
         </div>
         <div class="row">
+          <button class="btn" id="btn-editor-text-back">Назад</button>
           <button class="btn" id="btn-editor-delete">Удалить</button>
           <button class="btn" id="btn-editor-add-text">Добавить</button>
         </div>
@@ -220,6 +246,7 @@
   <input type="file" id="file-editor" class="file-input" accept="image/*" />
   <input type="file" id="file-demo" class="file-input" accept="image/*" />
 
+  <div id="kbd-dim" class="kbd-dim"></div>
   <button id="kbd-close" class="kbd-close hidden" type="button">Готово</button>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

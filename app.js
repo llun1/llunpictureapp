@@ -1,7 +1,7 @@
 "use strict";
 
 /* ============================================================
-   Meme Studio — Telegram Mini App
+   ЛлуньСердечкоКартинки — Telegram Mini App
    ============================================================ */
 
 // ---------- Telegram WebApp ----------
@@ -47,7 +47,7 @@ applyTheme();
 // ---------- Константы ----------
 const FONT_STACK = '"Anton", "Impact", "Arial Black", "Arial", sans-serif';
 
-// Набор мем-шрифтов. Impact по умолчанию = Anton (визуальный аналог).
+// Набор шрифтов. Impact по умолчанию = Anton (визуальный аналог).
 const FONTS = {
   impact:     { label: "Impact",       weight: 400, css: '"Anton", "Impact", "Arial Black", sans-serif', load: '400 100px "Anton"' },
   arial:      { label: "Arial",        weight: 700, css: '"Arial Black", "Arial", "Helvetica", sans-serif', load: null },
@@ -99,9 +99,10 @@ const editor = {
   format: "original",
   fit: "stretch",
   adjust: { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 },
+  effects: { aberration: 0, jpeg: 0, dither: 0, negative: false },
   texts: [],
   selectedId: null,
-  mode: null,        // null | text | adjust | format | crop
+  mode: null,        // null | text | adjust | format | effects | crop
   crop: null,        // { rect, action, startRect, startPoint, base }
   dragging: false,
   dragStart: null,
@@ -278,6 +279,117 @@ function applyPixelAdjustToCtx(ctx, W, H) {
   ctx.putImageData(imgData, 0, 0);
 }
 
+// ---------- Эффекты: аберрация, зашакаливание, dithering, негатив ----------
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+function hasPixelEffects() {
+  const fx = editor.effects;
+  return hasPixelAdjust() || fx.aberration > 0 || fx.jpeg > 0 || fx.dither > 0 || fx.negative;
+}
+
+function pixelateCtx(ctx, W, H, block) {
+  if (block <= 1) return;
+  const tw = Math.max(1, Math.floor(W / block));
+  const th = Math.max(1, Math.floor(H / block));
+  const tmp = document.createElement("canvas");
+  tmp.width = tw;
+  tmp.height = th;
+  const t = tmp.getContext("2d");
+  t.imageSmoothingEnabled = false;
+  t.drawImage(ctx.canvas, 0, 0, tw, th);
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(tmp, 0, 0, W, H);
+  ctx.restore();
+}
+
+function applyAberration(ctx, W, H, pixels) {
+  const off = Math.max(1, Math.round(pixels));
+  const src = ctx.getImageData(0, 0, W, H);
+  const out = ctx.createImageData(W, H);
+  const s = src.data;
+  const o = out.data;
+  for (let y = 0; y < H; y++) {
+    const row = y * W;
+    for (let x = 0; x < W; x++) {
+      const i = (row + x) * 4;
+      const rx = Math.min(W - 1, x + off);
+      const bx = Math.max(0, x - off);
+      o[i] = s[(row + rx) * 4];
+      o[i + 1] = s[i + 1];
+      o[i + 2] = s[(row + bx) * 4 + 2];
+      o[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(out, 0, 0);
+}
+
+function applyPixelEffects(ctx, W, H) {
+  const a = editor.adjust;
+  const fx = editor.effects;
+  const bright = a.brightness * 255;
+  const contrast = 1 + a.contrast;
+  const sat = 1 + a.saturation;
+
+  const levels = fx.jpeg > 0 ? Math.max(2, Math.round(16 - (fx.jpeg / 100) * 14)) : 256;
+  const step = levels > 1 ? 255 / (levels - 1) : 255;
+  const dith = fx.dither / 100;
+
+  const imgData = ctx.getImageData(0, 0, W, H);
+  const d = imgData.data;
+  const total = W * H;
+
+  for (let p = 0; p < total; p++) {
+    const i = p * 4;
+    let r = (d[i] - 128) * contrast + 128 + bright;
+    let g = (d[i + 1] - 128) * contrast + 128 + bright;
+    let b = (d[i + 2] - 128) * contrast + 128 + bright;
+
+    if (sat !== 1) {
+      const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+      r = gray + (r - gray) * sat;
+      g = gray + (g - gray) * sat;
+      b = gray + (b - gray) * sat;
+    }
+
+    if (fx.negative) {
+      r = 255 - r;
+      g = 255 - g;
+      b = 255 - b;
+    }
+
+    if (levels < 256) {
+      if (dith > 0) {
+        const px = p % W;
+        const py = (p - px) / W;
+        const t = ((BAYER[((py & 3) << 2) + (px & 3)] / 16) - 0.5) * step * dith;
+        r += t;
+        g += t;
+        b += t;
+      }
+      r = Math.round(r / step) * step;
+      g = Math.round(g / step) * step;
+      b = Math.round(b / step) * step;
+    } else if (dith > 0) {
+      const t = (Math.random() - 0.5) * 60 * dith;
+      r += t;
+      g += t;
+      b += t;
+    }
+
+    d[i] = r < 0 ? 0 : r > 255 ? 255 : r;
+    d[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+    d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+  }
+  ctx.putImageData(imgData, 0, 0);
+
+  if (fx.aberration > 0) {
+    applyAberration(ctx, W, H, (fx.aberration / 100) * 10);
+  }
+}
+
 let noiseCanvas = null;
 function getNoiseCanvas() {
   if (noiseCanvas) return noiseCanvas;
@@ -331,8 +443,10 @@ function drawImageBase(x, W, H) {
 
 function getBaseCanvas(W, H) {
   const a = editor.adjust;
+  const fx = editor.effects;
   const key = [editor.imgVersion, W, H, editor.format, editor.fit,
-    a.brightness, a.contrast, a.saturation].join("|");
+    a.brightness, a.contrast, a.saturation,
+    fx.aberration, fx.jpeg, fx.dither, fx.negative].join("|");
   if (baseCache.key === key && baseCache.canvas) return baseCache.canvas;
 
   const c = document.createElement("canvas");
@@ -340,7 +454,8 @@ function getBaseCanvas(W, H) {
   c.height = H;
   const x = c.getContext("2d");
   drawImageBase(x, W, H);
-  if (hasPixelAdjust()) applyPixelAdjustToCtx(x, W, H);
+  if (fx.jpeg > 0) pixelateCtx(x, W, H, 1 + Math.round((fx.jpeg / 100) * 24));
+  if (hasPixelEffects()) applyPixelEffects(x, W, H);
 
   baseCache = { key: key, canvas: c };
   return c;
@@ -420,6 +535,7 @@ function syncEditorUI() {
   toggle("editor-main", has && !m);
   toggle("editor-adjust", has && m === "adjust");
   toggle("editor-format", has && m === "format");
+  toggle("editor-effects", has && m === "effects");
   toggle("editor-crop", has && m === "crop");
   toggle("editor-selected", has && m === "text");
   toggle("editor-row-save", has && m !== "crop");
@@ -443,6 +559,14 @@ function syncFormatUI() {
   $("btn-fit-stretch").classList.add("active");
 }
 
+function syncEffectsUI() {
+  const fx = editor.effects;
+  $("fx-aberration").value = Math.round(fx.aberration);
+  $("fx-jpeg").value = Math.round(fx.jpeg);
+  $("fx-dither").value = Math.round(fx.dither);
+  $("btn-fx-negative").classList.toggle("active", !!fx.negative);
+}
+
 // ---------- Загрузка фото ----------
 function loadImageIntoEditor(file) {
   const url = URL.createObjectURL(file);
@@ -459,6 +583,7 @@ function loadImageIntoEditor(file) {
     editor.format = "original";
     editor.fit = "stretch";
     editor.adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 };
+    editor.effects = { aberration: 0, jpeg: 0, dither: 0, negative: false };
     editor.texts = [];
     editor.selectedId = null;
     editor.mode = null;
@@ -525,6 +650,7 @@ $("editor-text-input").addEventListener("input", (e) => {
 // ---------- Клавиатура: кнопка «Готово» и тап вне поля ----------
 const textInputEl = $("editor-text-input");
 const kbdClose = $("kbd-close");
+const kbdDim = $("kbd-dim");
 
 function positionKbdClose() {
   const vv = window.visualViewport;
@@ -542,12 +668,14 @@ function positionKbdClose() {
 
 textInputEl.addEventListener("focus", () => {
   kbdClose.classList.remove("hidden");
+  kbdDim.classList.add("show");
   positionKbdClose();
   setTimeout(positionKbdClose, 250);
   setTimeout(positionKbdClose, 500);
 });
 textInputEl.addEventListener("blur", () => {
   kbdClose.classList.add("hidden");
+  kbdDim.classList.remove("show");
 });
 kbdClose.addEventListener("click", (e) => {
   e.preventDefault();
@@ -600,6 +728,14 @@ $("editor-font").addEventListener("change", async (e) => {
   renderEditor();
 });
 
+$("btn-editor-text-back").addEventListener("click", () => {
+  $("editor-text-input").blur();
+  editor.selectedId = null;
+  editor.mode = null;
+  syncEditorUI();
+  renderEditor();
+});
+
 $("btn-editor-delete").addEventListener("click", () => {
   editor.texts = editor.texts.filter((x) => x.id !== editor.selectedId);
   editor.selectedId = null;
@@ -649,6 +785,40 @@ $("btn-adjust-reset").addEventListener("click", () => {
 });
 
 $("btn-adjust-done").addEventListener("click", () => {
+  editor.mode = null;
+  syncEditorUI();
+});
+
+// ---------- Эффекты ----------
+$("btn-editor-effects").addEventListener("click", () => {
+  editor.mode = "effects";
+  syncEffectsUI();
+  syncEditorUI();
+});
+
+$("fx-aberration").addEventListener("input", (e) => {
+  editor.effects.aberration = Number(e.target.value);
+  scheduleRender();
+});
+$("fx-jpeg").addEventListener("input", (e) => {
+  editor.effects.jpeg = Number(e.target.value);
+  scheduleRender();
+});
+$("fx-dither").addEventListener("input", (e) => {
+  editor.effects.dither = Number(e.target.value);
+  scheduleRender();
+});
+$("btn-fx-negative").addEventListener("click", () => {
+  editor.effects.negative = !editor.effects.negative;
+  syncEffectsUI();
+  scheduleRender();
+});
+$("btn-fx-reset").addEventListener("click", () => {
+  editor.effects = { aberration: 0, jpeg: 0, dither: 0, negative: false };
+  syncEffectsUI();
+  renderEditor();
+});
+$("btn-fx-done").addEventListener("click", () => {
   editor.mode = null;
   syncEditorUI();
 });
@@ -1032,7 +1202,7 @@ function setSaveLabels() {
 
 $("btn-editor-save").addEventListener("click", async () => {
   if (!editor.image || editor.mode === "crop") return;
-  await saveAction(editorCanvas.toDataURL("image/png"), "meme.png");
+  await saveAction(editorCanvas.toDataURL("image/png"), "picture.png");
 });
 
 // ---------- ДЕМОТИВАТОР ----------

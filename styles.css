@@ -390,3 +390,33 @@ label.btn { cursor: pointer; }
 .kbd-close:active {
   border-color: var(--btn-lo) var(--btn-hi) var(--btn-hi) var(--btn-lo);
 }
+
+/* ---------- Затемнение при открытой клавиатуре ---------- */
+.kbd-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.7) 0%,
+    rgba(0, 0, 0, 0.45) 45%,
+    rgba(0, 0, 0, 0.08) 100%
+  );
+}
+.kbd-dim.show { opacity: 1; }
+
+/* Поле ввода остаётся читаемым над затемнением */
+#editor-text-input {
+  position: relative;
+  z-index: 115;
+}
+
+/* Длинное название приложения */
+.wordmark {
+  font-size: clamp(18px, 7vw, 27px);
+  line-height: 1.05;
+  word-break: break-word;
+}
