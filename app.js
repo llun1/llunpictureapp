@@ -46,6 +46,22 @@ applyTheme();
 
 // ---------- Константы ----------
 const FONT_STACK = '"Anton", "Impact", "Arial Black", "Arial", sans-serif';
+
+// Набор мем-шрифтов. Impact по умолчанию = Anton (визуальный аналог).
+const FONTS = {
+  impact:     { label: "Impact",       weight: 400, css: '"Anton", "Impact", "Arial Black", sans-serif', load: '400 100px "Anton"' },
+  arial:      { label: "Arial",        weight: 700, css: '"Arial Black", "Arial", "Helvetica", sans-serif', load: null },
+  comic:      { label: "Comic",        weight: 700, css: '"Comic Neue", "Comic Sans MS", "Comic Sans", cursive', load: '700 100px "Comic Neue"' },
+  bebas:      { label: "Bebas",        weight: 400, css: '"Bebas Neue", "Anton", sans-serif', load: '400 100px "Bebas Neue"' },
+  oswald:     { label: "Oswald",       weight: 600, css: '"Oswald", "Anton", sans-serif', load: '600 100px "Oswald"' },
+  roboto:     { label: "Roboto Cond",  weight: 700, css: '"Roboto Condensed", "Arial Narrow", sans-serif', load: '700 100px "Roboto Condensed"' },
+  montserrat: { label: "Montserrat",   weight: 700, css: '"Montserrat", "Anton", sans-serif', load: '700 100px "Montserrat"' },
+  lobster:    { label: "Lobster",      weight: 400, css: '"Lobster", "Anton", cursive', load: '400 100px "Lobster"' },
+};
+
+// Фиксированные размеры текста (% от высоты кадра)
+const SIZE_STEPS = [4, 6, 8, 10, 12, 14, 16, 18, 21, 24, 28, 33, 40];
+
 const MAX_DIM = 1800;
 const DEMO_SIZE = 1080;
 const FORMAT_LONG_SIDE = 1600;
@@ -89,11 +105,63 @@ const editor = {
   crop: null,        // { rect, action, startRect, startPoint, base }
   dragging: false,
   dragStart: null,
+  lastFont: "impact",
+  lastFontSize: null,
+  lastStroke: 0.12,
 };
 
 let uid = 1;
 function newText(text) {
-  return { id: uid++, text: text, x: 0.5, y: 0.5, fontSize: 0.12, stroke: 0.12 };
+  return { id: uid++, text: text, x: 0.5, y: 0.5, fontSize: 0.16, stroke: 0.12, font: "impact" };
+}
+
+// Размер по умолчанию: 20 символов по ширине кадра с небольшими отступами
+function computeDefaultSize(fontKey) {
+  const W = editorCanvas.width || 800;
+  const H = editorCanvas.height || 800;
+  const f = FONTS[fontKey] || FONTS.impact;
+  const probe = 100;
+  editorCtx.save();
+  editorCtx.font = `${f.weight} ${probe}px ${f.css}`;
+  const w = editorCtx.measureText("W".repeat(20)).width || probe * 10;
+  editorCtx.restore();
+  const sizeAbs = probe * ((W * 0.88) / w);
+  return clamp(sizeAbs / H, 0.03, 0.45);
+}
+
+function createText(text) {
+  const t = newText(text);
+  t.font = editor.lastFont || "impact";
+  t.fontSize = editor.lastFontSize != null ? editor.lastFontSize : computeDefaultSize(t.font);
+  t.stroke = editor.lastStroke != null ? editor.lastStroke : 0.12;
+  return t;
+}
+
+function sizeIndexFor(fontSize) {
+  const pct = fontSize * 100;
+  let best = 0;
+  let bestDiff = Infinity;
+  SIZE_STEPS.forEach((s, i) => {
+    const d = Math.abs(s - pct);
+    if (d < bestDiff) { bestDiff = d; best = i; }
+  });
+  return best;
+}
+
+function syncSizeUI(fontSize) {
+  const idx = sizeIndexFor(fontSize);
+  $("editor-size").value = idx;
+  $("size-val").textContent = SIZE_STEPS[idx];
+}
+
+function buildTicks() {
+  const el = $("size-ticks");
+  if (!el) return;
+  el.innerHTML = "";
+  SIZE_STEPS.forEach(() => {
+    const s = document.createElement("span");
+    el.appendChild(s);
+  });
 }
 
 // ---------- Состояние демотиватора ----------
@@ -120,7 +188,13 @@ $("btn-go-demo").addEventListener("click", () => {
 });
 
 // ---------- Текст ----------
+function fontOf(item) {
+  const f = FONTS[item.font] || FONTS.impact;
+  return { weight: f.weight, css: f.css };
+}
+
 function renderText(ctx, item, W, H) {
+  const f = fontOf(item);
   const fontSize = item.fontSize * H;
   const lines = String(item.text).split("\n");
   const lineH = fontSize * 1.12;
@@ -129,7 +203,7 @@ function renderText(ctx, item, W, H) {
   const startY = item.y * H - totalH / 2;
 
   ctx.save();
-  ctx.font = `${fontSize}px ${FONT_STACK}`;
+  ctx.font = `${f.weight} ${fontSize}px ${f.css}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   ctx.lineJoin = "round";
@@ -145,12 +219,13 @@ function renderText(ctx, item, W, H) {
 }
 
 function textMetrics(ctx, item, W, H) {
+  const f = fontOf(item);
   const fontSize = item.fontSize * H;
   const lines = String(item.text).split("\n");
   const lineH = fontSize * 1.12;
   let maxW = 0;
   ctx.save();
-  ctx.font = `${fontSize}px ${FONT_STACK}`;
+  ctx.font = `${f.weight} ${fontSize}px ${f.css}`;
   lines.forEach((l) => { maxW = Math.max(maxW, ctx.measureText(l).width); });
   ctx.restore();
   return { cx: item.x * W, cy: item.y * H, w: maxW, h: lines.length * lineH, fontSize, lineH, lines };
@@ -410,8 +485,12 @@ function selectText(id) {
   const t = editor.texts.find((x) => x.id === id);
   if (t) {
     $("editor-text-input").value = t.text;
-    $("editor-size").value = Math.round(t.fontSize * 100);
+    $("editor-font").value = t.font || "impact";
+    syncSizeUI(t.fontSize);
     $("editor-stroke").value = Math.round(t.stroke * 100);
+    editor.lastFont = t.font || "impact";
+    editor.lastFontSize = t.fontSize;
+    editor.lastStroke = t.stroke;
   }
   syncEditorUI();
   renderEditor();
@@ -419,15 +498,22 @@ function selectText(id) {
 
 $("btn-editor-edit-text").addEventListener("click", () => {
   let t = editor.texts[editor.texts.length - 1];
-  if (!t) { t = newText("ТЕКСТ"); editor.texts.push(t); }
+  if (!t) {
+    t = createText("ТЕКСТ");
+    editor.texts.push(t);
+    editor.lastFontSize = t.fontSize;
+    editor.lastFont = t.font;
+  }
   selectText(t.id);
   $("editor-text-input").focus();
   $("editor-text-input").select();
 });
 
 $("btn-editor-add-text").addEventListener("click", () => {
-  const t = newText("ТЕКСТ");
+  const t = createText("ТЕКСТ");
   editor.texts.push(t);
+  editor.lastFontSize = t.fontSize;
+  editor.lastFont = t.font;
   selectText(t.id);
 });
 
@@ -437,13 +523,31 @@ $("editor-text-input").addEventListener("input", (e) => {
 });
 
 $("editor-size").addEventListener("input", (e) => {
+  const idx = Number(e.target.value);
+  const fontSize = SIZE_STEPS[idx] / 100;
   const t = editor.texts.find((x) => x.id === editor.selectedId);
-  if (t) { t.fontSize = Number(e.target.value) / 100; renderEditor(); }
+  if (t) { t.fontSize = fontSize; renderEditor(); }
+  editor.lastFontSize = fontSize;
+  $("size-val").textContent = SIZE_STEPS[idx];
 });
 
 $("editor-stroke").addEventListener("input", (e) => {
+  const value = Number(e.target.value) / 100;
   const t = editor.texts.find((x) => x.id === editor.selectedId);
-  if (t) { t.stroke = Number(e.target.value) / 100; renderEditor(); }
+  if (t) { t.stroke = value; renderEditor(); }
+  editor.lastStroke = value;
+});
+
+$("editor-font").addEventListener("change", async (e) => {
+  const t = editor.texts.find((x) => x.id === editor.selectedId);
+  if (!t) return;
+  t.font = e.target.value;
+  editor.lastFont = t.font;
+  const f = FONTS[t.font];
+  if (f && f.load) {
+    try { await document.fonts.load(f.load); } catch (err) { /* ignore */ }
+  }
+  renderEditor();
 });
 
 $("btn-editor-delete").addEventListener("click", () => {
@@ -1082,6 +1186,7 @@ async function init() {
     }
   } catch (e) { /* ignore */ }
 
+  buildTicks();
   setSaveLabels();
   syncEditorUI();
   renderLayersUI();
