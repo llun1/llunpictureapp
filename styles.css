@@ -490,7 +490,6 @@ label.btn { cursor: pointer; }
   padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   background: var(--panel);
   border-top: 2px solid #000000;
-  transition: transform 0.22s ease;
 }
 .hidden-input {
   position: fixed;
@@ -558,3 +557,20 @@ label.btn { cursor: pointer; }
 /* Панель двигается трансформом при клавиатуре — без рефлоу */
 #editor-panel { will-change: transform; }
 
+
+
+/* Панель текста прячется под клавиатуру, пока идёт ввод */
+body.kb-open .text-toolbar { display: none; }
+
+/* Бегущая строка в чёрной полосе */
+.decor-track {
+  display: inline-block;
+  white-space: nowrap;
+}
+.topbar-title.animating .decor-track {
+  animation: decorScroll 9s linear infinite;
+}
+@keyframes decorScroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}

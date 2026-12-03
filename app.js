@@ -146,15 +146,23 @@ const DECOR = [
   "♥", "♡", "✧", "☆", "❀", "✿", "♬", "☾"
 ];
 
-function randomizeTopbar() {
-  const el = $("topbar-decor");
-  if (!el) return;
+function randomizeTopbar(animate) {
+  const title = $("topbar-decor");
+  const track = $("decor-track");
+  if (!title || !track) return;
   const n = 6 + Math.floor(Math.random() * 4);
   const parts = [];
   for (let i = 0; i < n; i++) {
     parts.push(DECOR[Math.floor(Math.random() * DECOR.length)]);
   }
-  el.textContent = parts.join(" ");
+  const line = parts.join(" ");
+  if (animate) {
+    track.textContent = line + "   " + line;
+    title.classList.add("animating");
+  } else {
+    track.textContent = line;
+    title.classList.remove("animating");
+  }
 }
 
 // ---------- Текст ----------
@@ -492,7 +500,6 @@ function syncEditorUI() {
   toggle("editor-row-save", has && !m);
   $("editor-empty").classList.toggle("hidden", has);
   editorCanvas.classList.toggle("hidden", !has);
-  syncTextToolbar();
 }
 
 function syncAdjustUI() {
@@ -570,7 +577,7 @@ function loadImageIntoEditor(file) {
     syncEffectsUI();
     applyFormat();
     syncEditorUI();
-    randomizeTopbar();
+    randomizeTopbar(false);
   };
   img.onerror = () => URL.revokeObjectURL(url);
   img.src = url;
@@ -635,7 +642,6 @@ $("btn-editor-edit-text").addEventListener("click", () => {
 
 $("btn-editor-type").addEventListener("click", () => {
   textInputEl.focus();
-  syncTextToolbar();
 });
 
 $("btn-editor-add-text").addEventListener("click", () => {
@@ -1045,38 +1051,51 @@ editorCanvas.addEventListener("touchmove", (e) => {
   }
 }, { passive: false });
 
-// ---------- Клавиатура и плавающая панель текста ----------
+// ---------- Клавиатура ----------
 const textInputEl = $("editor-text-input");
+const kbdClose = $("kbd-close");
 
-function syncTextToolbar() {
-  const bar = $("text-toolbar");
-  if (!bar) return;
+function positionKbdClose() {
   const vv = window.visualViewport;
-  let kb = 0;
-  if (vv) kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-  if (!bar.classList.contains("hidden") && kb > 0) {
-    bar.style.transform = "translateY(-" + Math.round(kb) + "px)";
-  } else {
-    bar.style.transform = "";
+  if (!vv) {
+    kbdClose.style.top = "";
+    kbdClose.style.bottom = "10px";
+    return;
   }
+  const h = 38;
+  const top = vv.offsetTop + vv.height - h - 10;
+  const maxTop = (window.innerHeight || vv.height) - h - 10;
+  kbdClose.style.top = Math.max(10, Math.min(Math.round(top), maxTop)) + "px";
+  kbdClose.style.bottom = "auto";
 }
 
 textInputEl.addEventListener("focus", () => {
-  syncTextToolbar();
-  setTimeout(syncTextToolbar, 250);
-  setTimeout(syncTextToolbar, 500);
+  document.body.classList.add("kb-open");
+  kbdClose.classList.remove("hidden");
+  positionKbdClose();
+  setTimeout(positionKbdClose, 250);
+  setTimeout(positionKbdClose, 500);
 });
 textInputEl.addEventListener("blur", () => {
-  syncTextToolbar();
+  document.body.classList.remove("kb-open");
+  kbdClose.classList.add("hidden");
   renderEditor();
 });
-window.addEventListener("resize", syncTextToolbar);
+kbdClose.addEventListener("click", (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  textInputEl.blur();
+});
 if (window.visualViewport) {
-  window.visualViewport.addEventListener("resize", syncTextToolbar);
-  window.visualViewport.addEventListener("scroll", syncTextToolbar);
+  const reposition = () => {
+    if (document.activeElement === textInputEl) positionKbdClose();
+  };
+  window.visualViewport.addEventListener("resize", reposition);
+  window.visualViewport.addEventListener("scroll", reposition);
 }
 
 document.addEventListener("pointerdown", (e) => {
+  if (e.target === kbdClose || (kbdClose && kbdClose.contains(e.target))) return;
   if (e.target && e.target.closest && e.target.closest("#text-toolbar")) return;
   if (document.activeElement === textInputEl && e.target !== textInputEl) {
     textInputEl.blur();
@@ -1211,7 +1230,7 @@ async function init() {
   }
   setSaveLabel();
   syncEditorUI();
-  randomizeTopbar();
+  randomizeTopbar(!editor.image);
 }
 
 init();
