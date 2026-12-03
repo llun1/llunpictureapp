@@ -10,8 +10,8 @@ if (tg) {
   try {
     tg.ready();
     tg.expand();
-    if (tg.setHeaderColor) tg.setHeaderColor("#0e0f11");
-    if (tg.setBackgroundColor) tg.setBackgroundColor("#0e0f11");
+    if (tg.setHeaderColor) tg.setHeaderColor("#2a0d1d");
+    if (tg.setBackgroundColor) tg.setBackgroundColor("#2a0d1d");
   } catch (e) { /* ignore */ }
 }
 
@@ -527,18 +527,24 @@ const textInputEl = $("editor-text-input");
 const kbdClose = $("kbd-close");
 
 function positionKbdClose() {
-  let bottom = 12;
   const vv = window.visualViewport;
-  if (vv) {
-    const kb = window.innerHeight - vv.height - vv.offsetTop;
-    bottom = Math.max(0, kb) + 12;
+  if (!vv) {
+    kbdClose.style.top = "";
+    kbdClose.style.bottom = "12px";
+    return;
   }
-  kbdClose.style.bottom = bottom + "px";
+  const h = 44;
+  const top = vv.offsetTop + vv.height - h - 12;
+  const maxTop = (window.innerHeight || vv.height) - h - 12;
+  kbdClose.style.top = Math.max(12, Math.min(Math.round(top), maxTop)) + "px";
+  kbdClose.style.bottom = "auto";
 }
 
 textInputEl.addEventListener("focus", () => {
   kbdClose.classList.remove("hidden");
   positionKbdClose();
+  setTimeout(positionKbdClose, 250);
+  setTimeout(positionKbdClose, 500);
 });
 textInputEl.addEventListener("blur", () => {
   kbdClose.classList.add("hidden");
@@ -592,14 +598,6 @@ $("editor-font").addEventListener("change", async (e) => {
 
 $("btn-editor-delete").addEventListener("click", () => {
   editor.texts = editor.texts.filter((x) => x.id !== editor.selectedId);
-  editor.selectedId = null;
-  editor.mode = null;
-  syncEditorUI();
-  renderEditor();
-});
-
-$("btn-editor-done-text").addEventListener("click", () => {
-  $("editor-text-input").blur();
   editor.selectedId = null;
   editor.mode = null;
   syncEditorUI();
