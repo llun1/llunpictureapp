@@ -57,7 +57,6 @@ const SIZE_STEPS = [4, 6, 8, 10, 12, 14, 16, 18, 21, 24, 28, 33, 40];
 const STROKE_STEPS = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20];
 
 const MAX_DIM = 1800;
-const DEMO_SIZE = 1080;
 const FORMAT_LONG_SIDE = 1600;
 
 const $ = (id) => document.getElementById(id);
@@ -78,6 +77,16 @@ const screens = {
 const editorCanvas = $("editor-canvas");
 const editorCtx = editorCanvas.getContext("2d");
 
+// Высота приложения = видимая область (чтобы клавиатура не сжимала холст в ноль)
+function syncAppHeight() {
+  const vv = window.visualViewport;
+  const h = vv ? vv.height : window.innerHeight;
+  document.documentElement.style.setProperty("--app-h", h + "px");
+}
+window.addEventListener("resize", syncAppHeight);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", syncAppHeight);
+syncAppHeight();
+
 // ---------- Состояние ----------
 const editor = {
   image: null,
@@ -90,8 +99,7 @@ const editor = {
   effects: { aberration: 0, jpeg: 0, negative: false },
   texts: [],
   selectedId: null,
-  mode: null,        // null | text | adjust | format | effects | demo | crop
-  demo: { active: false, layers: [] },
+  mode: null,        // null | text | adjust | format | effects | crop
   crop: null,
   dragging: false,
   dragStart: null,
@@ -383,94 +391,6 @@ function drawBaseImage(ctx, W, H) {
 }
 
 // ---------- Демотиватор как инструмент ----------
-let correctedCache = { key: "", canvas: null };
-function getCorrectedImage() {
-  const a = editor.adjust;
-  const key = [editor.imgVersion, editor.srcW, editor.srcH, a.brightness, a.contrast, a.saturation].join("|");
-  if (correctedCache.key === key && correctedCache.canvas) return correctedCache.canvas;
-  const c = document.createElement("canvas");
-  c.width = editor.srcW;
-  c.height = editor.srcH;
-  const x = c.getContext("2d");
-  x.drawImage(editor.image, 0, 0, editor.srcW, editor.srcH);
-  if (hasPixelAdjust()) applyPixelAdjustToCtx(x, c.width, c.height);
-  correctedCache = { key: key, canvas: c };
-  return c;
-}
-
-function drawDemoScene(ctx, W, H) {
-  const S = Math.min(W, H);
-  ctx.fillStyle = "#000000";
-  ctx.fillRect(0, 0, W, H);
-
-  const M = 42;
-  const FW = 8;
-  ctx.strokeStyle = "#ffffff";
-  ctx.lineWidth = FW;
-  ctx.strokeRect(M, M, S - M * 2, S - M * 2);
-
-  const P = 90;
-  const cx = M + P;
-  const cy = M + P;
-  const cw = S - 2 * (M + P);
-  const ch = S - 2 * (M + P);
-
-  const titleFont = Math.round(S * 0.07);
-  const bodyFont = Math.round(S * 0.034);
-
-  const used = editor.demo.layers.filter((l) => l.text && l.text.trim());
-  const items = used.map((l, i) => {
-    const big = i === 0;
-    const fs = big ? titleFont : bodyFont;
-    const f = FONTS[l.font] || FONTS.impact;
-    ctx.save();
-    ctx.font = `${f.weight} ${fs}px ${f.css}`;
-    const lines = wrapText(ctx, l.text.trim(), cw);
-    ctx.restore();
-    const lh = fs * (big ? 1.16 : 1.22);
-    return { lines, fs, lh, font: f, h: lines.length * lh };
-  });
-
-  const gap = S * 0.024;
-  const textTotal = items.reduce((a, it) => a + it.h, 0) + gap * Math.max(0, items.length - 1);
-  const imgAreaH = Math.max(ch * 0.22, ch - textTotal);
-
-  const img = getCorrectedImage();
-  const iw = img.width;
-  const ih = img.height;
-  const sc = Math.min(cw / iw, imgAreaH / ih);
-  const dw = iw * sc;
-  const dh = ih * sc;
-  const dx = cx + (cw - dw) / 2;
-  const dy = cy + (imgAreaH - dh) / 2;
-
-  ctx.drawImage(img, dx, dy, dw, dh);
-
-  if (!items.length) return;
-
-  ctx.save();
-  ctx.textAlign = "center";
-  ctx.textBaseline = "top";
-  ctx.lineJoin = "round";
-  ctx.fillStyle = "#ffffff";
-  ctx.strokeStyle = "#000000";
-
-  let y = cy + imgAreaH + gap * 0.6;
-
-  items.forEach((it, i) => {
-    ctx.font = `${it.font.weight} ${it.fs}px ${it.font.css}`;
-    ctx.lineWidth = Math.max(it.fs * 0.13, 3);
-    it.lines.forEach((line) => {
-      ctx.strokeText(line, S / 2, y);
-      ctx.fillText(line, S / 2, y);
-      y += it.lh;
-    });
-    if (i < items.length - 1) y += gap;
-  });
-
-  ctx.restore();
-}
-
 // ---------- Рендер ----------
 function renderEditor() {
   const W = editorCanvas.width;
@@ -479,17 +399,15 @@ function renderEditor() {
 
   editorCtx.clearRect(0, 0, W, H);
 
-  if (editor.demo.active) {
-    drawDemoScene(editorCtx, W, H);
-  } else {
-    drawBaseImage(editorCtx, W, H);
-    editor.texts.forEach((t) => renderText(editorCtx, t, W, H));
-  }
+  drawBaseImage(editorCtx, W, H);
+  editor.texts.forEach((t) => renderText(editorCtx, t, W, H));
 
-  // Эффекты накладываются поверх картинки и текста
-  applySurfaceEffects(editorCtx, W, H);
+  // Эффекты накладываются поверх картинки и текста.
+  // Во время ввода/перетаскивания пропускаем тяжёлую обработку ради плавности.
+  const skipEffects = editor.dragging || document.body.classList.contains("kb-open");
+  if (!skipEffects) applySurfaceEffects(editorCtx, W, H);
 
-  if (!editor.demo.active && editor.selectedId != null) {
+  if (editor.selectedId != null) {
     const sel = editor.texts.find((t) => t.id === editor.selectedId);
     if (sel) {
       const m = textMetrics(editorCtx, sel, W, H);
@@ -517,12 +435,6 @@ function scheduleRender() {
 
 function applyFormat() {
   if (!editor.image) return;
-  if (editor.demo.active) {
-    editorCanvas.width = DEMO_SIZE;
-    editorCanvas.height = DEMO_SIZE;
-    renderEditor();
-    return;
-  }
   let W, H;
   if (editor.format === "original") {
     W = editor.srcW;
@@ -554,7 +466,6 @@ function syncEditorUI() {
   toggle("editor-adjust", has && m === "adjust");
   toggle("editor-format", has && m === "format");
   toggle("editor-effects", has && m === "effects");
-  toggle("editor-demo", has && m === "demo");
   toggle("editor-crop", has && m === "crop");
   toggle("editor-selected", has && m === "text");
   toggle("editor-row-save", has && !m);
@@ -632,7 +543,6 @@ function loadImageIntoEditor(file) {
     editor.texts = [];
     editor.selectedId = null;
     editor.mode = null;
-    editor.demo = { active: false, layers: [] };
     editor.crop = null;
     syncAdjustUI();
     syncFormatUI();
@@ -689,15 +599,7 @@ function selectText(id) {
   renderEditor();
 }
 
-function exitDemoIfActive() {
-  if (!editor.demo.active) return;
-  editor.demo.active = false;
-  editor.demo.layers = [];
-  applyFormat();
-}
-
 $("btn-editor-edit-text").addEventListener("click", () => {
-  exitDemoIfActive();
   let t = editor.texts[editor.texts.length - 1];
   if (!t) {
     t = createText("ТЕКСТ");
@@ -711,7 +613,6 @@ $("btn-editor-edit-text").addEventListener("click", () => {
 });
 
 $("btn-editor-add-text").addEventListener("click", () => {
-  exitDemoIfActive();
   const t = createText("ТЕКСТ");
   editor.texts.push(t);
   editor.lastFontSize = t.fontSize;
@@ -721,7 +622,7 @@ $("btn-editor-add-text").addEventListener("click", () => {
 
 $("editor-text-input").addEventListener("input", (e) => {
   const t = editor.texts.find((x) => x.id === editor.selectedId);
-  if (t) { t.text = e.target.value; renderEditor(); }
+  if (t) { t.text = e.target.value; scheduleRender(); }
 });
 
 $("editor-font").addEventListener("change", async (e) => {
@@ -860,109 +761,6 @@ $("btn-fx-done").addEventListener("click", () => {
   editor.mode = null;
   syncEditorUI();
 });
-
-// ---------- Демотиватор ----------
-$("btn-editor-demo").addEventListener("click", () => {
-  if (!editor.image) return;
-  if (!editor.demo.active) {
-    editor.demo.active = true;
-    editor.demo.layers = [{ text: "", font: "impact" }];
-  } else {
-    editor.demo.layers.push({ text: "", font: "impact" });
-  }
-  editor.mode = "demo";
-  editorCanvas.width = DEMO_SIZE;
-  editorCanvas.height = DEMO_SIZE;
-  renderDemoLayersUI();
-  syncEditorUI();
-  renderEditor();
-});
-
-$("btn-demo-add-layer").addEventListener("click", () => {
-  editor.demo.layers.push({ text: "", font: "impact" });
-  renderDemoLayersUI();
-  renderEditor();
-  const areas = $("demo-layers").querySelectorAll("textarea");
-  if (areas.length) areas[areas.length - 1].focus();
-});
-
-$("btn-demo-done").addEventListener("click", () => {
-  editor.mode = null;
-  syncEditorUI();
-  renderEditor();
-});
-
-$("btn-demo-off").addEventListener("click", () => {
-  editor.demo.active = false;
-  editor.demo.layers = [];
-  editor.mode = null;
-  applyFormat();
-  syncEditorUI();
-});
-
-function renderDemoLayersUI() {
-  const wrap = $("demo-layers");
-  wrap.innerHTML = "";
-
-  editor.demo.layers.forEach((layer, idx) => {
-    const box = document.createElement("div");
-    box.className = "layer";
-
-    const head = document.createElement("div");
-    head.className = "layer-head";
-
-    const label = document.createElement("span");
-    label.className = "layer-label";
-    label.textContent = idx === 0 ? "Заголовок" : "Слой " + (idx + 1);
-    head.appendChild(label);
-
-    const del = document.createElement("button");
-    del.type = "button";
-    del.className = "text-btn small";
-    del.textContent = "Удалить";
-    del.disabled = editor.demo.layers.length <= 1;
-    del.addEventListener("click", () => {
-      editor.demo.layers.splice(idx, 1);
-      renderDemoLayersUI();
-      renderEditor();
-    });
-    head.appendChild(del);
-    box.appendChild(head);
-
-    const ta = document.createElement("textarea");
-    ta.className = "text-input";
-    ta.rows = 2;
-    ta.maxLength = 300;
-    ta.placeholder = idx === 0 ? "Заголовок демотиватора" : "Текст слоя";
-    ta.value = layer.text;
-    ta.addEventListener("input", (e) => {
-      layer.text = e.target.value;
-      renderEditor();
-    });
-    box.appendChild(ta);
-
-    const sel = document.createElement("select");
-    sel.className = "text-input select";
-    Object.keys(FONTS).forEach((key) => {
-      const opt = document.createElement("option");
-      opt.value = key;
-      opt.textContent = FONTS[key].label;
-      if (layer.font === key) opt.selected = true;
-      sel.appendChild(opt);
-    });
-    sel.addEventListener("change", async (e) => {
-      layer.font = e.target.value;
-      const f = FONTS[layer.font];
-      if (f && f.load) {
-        try { await document.fonts.load(f.load); } catch (err) { /* ignore */ }
-      }
-      renderEditor();
-    });
-    box.appendChild(sel);
-
-    wrap.appendChild(box);
-  });
-}
 
 // ---------- Кадрирование ----------
 function initialCropRect(W, H, ratio) {
@@ -1171,7 +969,6 @@ function lockVerticalSwipe(lock) {
 
 editorCanvas.addEventListener("pointerdown", (e) => {
   if (editor.mode === "crop") { handleCropDown(e); return; }
-  if (editor.demo.active) return;
   if (!editor.image) return;
   lockVerticalSwipe(true);
   editorCanvas.setPointerCapture(e.pointerId);
@@ -1237,6 +1034,7 @@ function positionKbdClose() {
 }
 
 textInputEl.addEventListener("focus", () => {
+  document.body.classList.add("kb-open");
   kbdClose.classList.remove("hidden");
   kbdDim.classList.add("show");
   positionKbdClose();
@@ -1244,8 +1042,10 @@ textInputEl.addEventListener("focus", () => {
   setTimeout(positionKbdClose, 500);
 });
 textInputEl.addEventListener("blur", () => {
+  document.body.classList.remove("kb-open");
   kbdClose.classList.add("hidden");
   kbdDim.classList.remove("show");
+  renderEditor();
 });
 kbdClose.addEventListener("click", (e) => {
   e.preventDefault();

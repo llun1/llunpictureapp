@@ -37,7 +37,7 @@ html { height: 100%; overflow: hidden; }
 body {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  height: var(--app-h, 100%);
   overflow: hidden;
   overscroll-behavior: none;
   --safe-top: env(safe-area-inset-top, 0px);
@@ -481,3 +481,7 @@ label.btn { cursor: pointer; }
   background: #000;
   opacity: 0.55;
 }
+
+/* ---------- Компактный ввод текста при открытой клавиатуре ---------- */
+body.kb-open .text-extra { display: none; }
+body.kb-open #editor-text-input { min-height: 84px; }

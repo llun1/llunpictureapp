@@ -60,7 +60,6 @@
         </div>
         <div class="row">
           <button class="btn" id="btn-editor-effects">Эффекты</button>
-          <button class="btn" id="btn-editor-demo">Демотиватор</button>
         </div>
       </div>
 
@@ -128,15 +127,6 @@
         </div>
       </div>
 
-      <div class="stack hidden" id="editor-demo">
-        <div id="demo-layers"></div>
-        <button class="btn" id="btn-demo-add-layer">Добавить слой</button>
-        <div class="row">
-          <button class="btn" id="btn-demo-off">Выключить</button>
-          <button class="btn primary" id="btn-demo-done">Готово</button>
-        </div>
-      </div>
-
       <div class="stack hidden" id="editor-crop">
         <p class="hint" style="margin:0">Перетащите рамку, чтобы выбрать область</p>
         <div class="row">
@@ -148,37 +138,39 @@
       <div class="stack hidden" id="editor-selected">
         <textarea id="editor-text-input" class="text-input" rows="2"
                   placeholder="Текст" maxlength="300"></textarea>
-        <div class="slider-row">
-          <label>Шрифт</label>
-          <select id="editor-font" class="text-input select">
-            <option value="impact">Impact</option>
-            <option value="arial">Arial</option>
-            <option value="comic">Comic</option>
-            <option value="bebas">Bebas</option>
-            <option value="oswald">Oswald</option>
-            <option value="roboto">Roboto Cond</option>
-            <option value="montserrat">Montserrat</option>
-            <option value="lobster">Lobster</option>
-          </select>
-        </div>
-        <div class="slider-row">
-          <label>Размер</label>
-          <div class="range-wrap">
-            <input type="range" id="editor-size" min="0" max="12" step="1" value="6" />
-            <div class="ticks" id="size-ticks"></div>
+        <div class="text-extra stack">
+          <div class="slider-row">
+            <label>Шрифт</label>
+            <select id="editor-font" class="text-input select">
+              <option value="impact">Impact</option>
+              <option value="arial">Arial</option>
+              <option value="comic">Comic</option>
+              <option value="bebas">Bebas</option>
+              <option value="oswald">Oswald</option>
+              <option value="roboto">Roboto Cond</option>
+              <option value="montserrat">Montserrat</option>
+              <option value="lobster">Lobster</option>
+            </select>
           </div>
-        </div>
-        <div class="slider-row">
-          <label>Обводка</label>
-          <div class="range-wrap">
-            <input type="range" id="editor-stroke" min="0" max="10" step="1" value="6" />
-            <div class="ticks" id="stroke-ticks"></div>
+          <div class="slider-row">
+            <label>Размер</label>
+            <div class="range-wrap">
+              <input type="range" id="editor-size" min="0" max="12" step="1" value="6" />
+              <div class="ticks" id="size-ticks"></div>
+            </div>
           </div>
-        </div>
-        <div class="row">
-          <button class="btn" id="btn-editor-text-back">Назад</button>
-          <button class="btn" id="btn-editor-delete">Удалить</button>
-          <button class="btn" id="btn-editor-add-text">Добавить</button>
+          <div class="slider-row">
+            <label>Обводка</label>
+            <div class="range-wrap">
+              <input type="range" id="editor-stroke" min="0" max="10" step="1" value="6" />
+              <div class="ticks" id="stroke-ticks"></div>
+            </div>
+          </div>
+          <div class="row">
+            <button class="btn" id="btn-editor-text-back">Назад</button>
+            <button class="btn" id="btn-editor-delete">Удалить</button>
+            <button class="btn" id="btn-editor-add-text">Добавить</button>
+          </div>
         </div>
       </div>
 
