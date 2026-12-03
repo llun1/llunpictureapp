@@ -53,7 +53,7 @@ const FONTS = {
   lobster:    { label: "Lobster",      weight: 400, css: '"Lobster", "Anton", cursive', load: '400 100px "Lobster"' },
 };
 
-const SIZE_STEPS = [4, 6, 8, 10, 12, 14, 16, 18, 21, 24, 28, 33, 40];
+const SIZE_STEPS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 23, 26, 30, 34, 38];
 const STROKE_STEPS = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20];
 
 const MAX_DIM = 1800;
@@ -78,10 +78,15 @@ const editorCanvas = $("editor-canvas");
 const editorCtx = editorCanvas.getContext("2d");
 
 // Высота приложения = видимая область (чтобы клавиатура не сжимала холст в ноль)
+let appHFrame = 0;
 function syncAppHeight() {
-  const vv = window.visualViewport;
-  const h = vv ? vv.height : window.innerHeight;
-  document.documentElement.style.setProperty("--app-h", h + "px");
+  if (appHFrame) return;
+  appHFrame = requestAnimationFrame(() => {
+    appHFrame = 0;
+    const vv = window.visualViewport;
+    const h = vv ? vv.height : window.innerHeight;
+    document.documentElement.style.setProperty("--app-h", h + "px");
+  });
 }
 window.addEventListener("resize", syncAppHeight);
 if (window.visualViewport) window.visualViewport.addEventListener("resize", syncAppHeight);
@@ -461,7 +466,7 @@ function toggle(id, show) {
 function syncEditorUI() {
   const has = !!editor.image;
   const m = editor.mode;
-  toggle("editor-row-photo", !has);
+  toggle("editor-panel", has);
   toggle("editor-main", has && !m);
   toggle("editor-adjust", has && m === "adjust");
   toggle("editor-format", has && m === "format");
@@ -709,6 +714,12 @@ $("btn-adjust-done").addEventListener("click", () => {
 });
 
 // ---------- Формат ----------
+$("btn-editor-format").addEventListener("click", () => {
+  editor.mode = "format";
+  syncFormatUI();
+  syncEditorUI();
+});
+
 document.querySelectorAll("#format-chips .chip").forEach((chip) => {
   chip.addEventListener("click", () => {
     editor.format = chip.dataset.format;
@@ -969,6 +980,8 @@ function lockVerticalSwipe(lock) {
 
 editorCanvas.addEventListener("pointerdown", (e) => {
   if (editor.mode === "crop") { handleCropDown(e); return; }
+  // Выход из режимов — только кнопкой «Готово»; тап по фото не переключает режимы
+  if (editor.mode !== null && editor.mode !== "text") return;
   if (!editor.image) return;
   lockVerticalSwipe(true);
   editorCanvas.setPointerCapture(e.pointerId);
@@ -978,11 +991,6 @@ editorCanvas.addEventListener("pointerdown", (e) => {
     selectText(hit.id);
     editor.dragging = true;
     editor.dragStart = { px: p.x, py: p.y, tx: hit.x, ty: hit.y };
-  } else {
-    editor.selectedId = null;
-    editor.mode = null;
-    syncEditorUI();
-    renderEditor();
   }
 });
 
@@ -1179,8 +1187,20 @@ async function init() {
     }
   } catch (e) { /* ignore */ }
 
+  $("editor-size").max = String(SIZE_STEPS.length - 1);
   buildTicks($("size-ticks"), SIZE_STEPS.length);
   buildTicks($("stroke-ticks"), STROKE_STEPS.length);
+  const choose = $("btn-choose-center");
+  if (choose) {
+    choose.addEventListener("click", () => {
+      const wrap = $("orbit-wrap");
+      if (!wrap) return;
+      wrap.classList.add("fade");
+      setTimeout(() => {
+        if (!editor.image) wrap.classList.remove("fade");
+      }, 1600);
+    });
+  }
   setSaveLabel();
   syncEditorUI();
 }

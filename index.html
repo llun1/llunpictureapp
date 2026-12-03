@@ -40,15 +40,23 @@
     <div class="canvas-scroll">
       <canvas id="editor-canvas" class="hidden"></canvas>
       <div class="empty-state" id="editor-empty">
-        <p>Фото не выбрано</p>
+        <div class="orbit-wrap" id="orbit-wrap">
+          <div class="orbit">
+            <span class="orbit-heart" style="--a:0deg">♥</span>
+            <span class="orbit-heart" style="--a:45deg">♥</span>
+            <span class="orbit-heart" style="--a:90deg">♥</span>
+            <span class="orbit-heart" style="--a:135deg">♥</span>
+            <span class="orbit-heart" style="--a:180deg">♥</span>
+            <span class="orbit-heart" style="--a:225deg">♥</span>
+            <span class="orbit-heart" style="--a:270deg">♥</span>
+            <span class="orbit-heart" style="--a:315deg">♥</span>
+          </div>
+          <label class="btn primary choose-btn" for="file-editor" id="btn-choose-center">Выбрать фото</label>
+        </div>
       </div>
     </div>
 
-    <div class="panel">
-      <div class="row" id="editor-row-photo">
-        <label class="btn primary" for="file-editor">Выбрать фото</label>
-      </div>
-
+    <div class="panel" id="editor-panel">
       <div class="stack hidden" id="editor-main">
         <div class="row">
           <button class="btn" id="btn-editor-edit-text">Текст</button>
@@ -167,7 +175,7 @@
             </div>
           </div>
           <div class="row">
-            <button class="btn" id="btn-editor-text-back">Назад</button>
+            <button class="btn" id="btn-editor-text-back">Готово</button>
             <button class="btn" id="btn-editor-delete">Удалить</button>
             <button class="btn" id="btn-editor-add-text">Добавить</button>
           </div>

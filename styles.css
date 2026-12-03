@@ -38,6 +38,7 @@ body {
   display: flex;
   flex-direction: column;
   height: var(--app-h, 100%);
+  transition: height 0.26s cubic-bezier(0.22, 0.61, 0.36, 1);
   overflow: hidden;
   overscroll-behavior: none;
   --safe-top: env(safe-area-inset-top, 0px);
@@ -483,5 +484,45 @@ label.btn { cursor: pointer; }
 }
 
 /* ---------- Компактный ввод текста при открытой клавиатуре ---------- */
-body.kb-open .text-extra { display: none; }
+.text-extra {
+  overflow: hidden;
+  max-height: 600px;
+  opacity: 1;
+  transition: max-height 0.26s ease, opacity 0.2s ease;
+}
+body.kb-open .text-extra { max-height: 0; opacity: 0; }
 body.kb-open #editor-text-input { min-height: 84px; }
+
+/* ---------- Кнопка выбора фото с орбитой сердечек ---------- */
+.orbit-wrap {
+  position: relative;
+  width: 240px;
+  height: 240px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.orbit {
+  position: absolute;
+  inset: 0;
+  animation: orbitSpin 9s linear infinite;
+  transition: opacity 0.35s ease;
+}
+.orbit-wrap.fade .orbit { opacity: 0; }
+.orbit-heart {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  color: var(--accent);
+  font-size: 20px;
+  transform: translate(-50%, -50%) rotate(var(--a)) translate(100px);
+}
+@keyframes orbitSpin {
+  to { transform: rotate(360deg); }
+}
+.choose-btn {
+  position: relative;
+  z-index: 2;
+  min-width: 170px;
+}
