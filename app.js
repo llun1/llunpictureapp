@@ -152,6 +152,26 @@ function playHearts() {
   }
 }
 
+// ---------- Каваий-украшение верхней полосы ----------
+const DECOR = [
+  "かわいい", "ねこ", "ハート", "さくら", "ラブ", "ちび", "ゆめ", "ほし",
+  "すごい", "だいすき", "きらきら", "にゃー", "モエ", "ぴえん", "わくわく",
+  ":3", "uwu", "owo", ">_<", "^_^", "x3",
+  "(´｡• ᵕ •｡`)", "(っ˘ω˘ς)", "(๑˃ᴗ˂)ﻭ", "(˶ᵔ ᵕ ᵔ˶)",
+  "♥", "♡", "✧", "☆", "❀", "🌸", "💕", "💖", "🐱"
+];
+
+function randomizeTopbar() {
+  const el = $("topbar-decor");
+  if (!el) return;
+  const n = 4 + Math.floor(Math.random() * 4);
+  const parts = [];
+  for (let i = 0; i < n; i++) {
+    parts.push(DECOR[Math.floor(Math.random() * DECOR.length)]);
+  }
+  el.textContent = parts.join(" ");
+}
+
 // ---------- Текст ----------
 function fontOf(item) {
   const f = FONTS[item.font] || FONTS.impact;
@@ -565,6 +585,7 @@ function loadImageIntoEditor(file) {
     syncEffectsUI();
     applyFormat();
     syncEditorUI();
+    randomizeTopbar();
   };
   img.onerror = () => URL.revokeObjectURL(url);
   img.src = url;
@@ -1214,6 +1235,7 @@ async function init() {
   }
   setSaveLabel();
   syncEditorUI();
+  randomizeTopbar();
 }
 
 init();

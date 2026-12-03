@@ -38,7 +38,6 @@ body {
   display: flex;
   flex-direction: column;
   height: var(--app-h, 100%);
-  transition: height 0.26s cubic-bezier(0.22, 0.61, 0.36, 1);
   overflow: hidden;
   overscroll-behavior: none;
   --safe-top: env(safe-area-inset-top, 0px);
@@ -380,16 +379,16 @@ label.btn { cursor: pointer; }
   min-height: 38px;
   padding: 0 12px;
   border: 2px solid;
-  border-color: var(--btn-hi) var(--btn-lo) var(--btn-lo) var(--btn-hi);
-  background: var(--btn);
-  color: #000000;
+  border-color: #ff9ad0 #80004a #80004a #ff9ad0;
+  background: var(--accent);
+  color: #ffffff;
   font-family: Verdana, Arial, sans-serif;
   font-size: 13px;
   font-weight: bold;
   cursor: pointer;
 }
 .kbd-close:active {
-  border-color: var(--btn-lo) var(--btn-hi) var(--btn-hi) var(--btn-lo);
+  border-color: #80004a #ff9ad0 #ff9ad0 #80004a;
 }
 
 /* ---------- Затемнение при открытой клавиатуре ---------- */
@@ -488,7 +487,7 @@ label.btn { cursor: pointer; }
   overflow: hidden;
   max-height: 600px;
   opacity: 1;
-  transition: max-height 0.26s ease, opacity 0.2s ease;
+  transition: max-height 0.12s ease, opacity 0.1s ease;
 }
 body.kb-open .text-extra { max-height: 0; opacity: 0; }
 body.kb-open #editor-text-input { min-height: 84px; }
@@ -525,4 +524,15 @@ body.kb-open #editor-text-input { min-height: 84px; }
   position: relative;
   z-index: 2;
   min-width: 170px;
+}
+
+/* ---------- Случайное каваий-украшение в чёрной полосе ---------- */
+.topbar-title {
+  font-family: Verdana, Arial, sans-serif;
+  font-size: 12px;
+  font-weight: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0;
 }
