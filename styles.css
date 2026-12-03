@@ -486,6 +486,7 @@ label.btn { cursor: pointer; }
   min-height: 200px;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 8px;
   padding: 10px;
   padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
@@ -493,7 +494,7 @@ label.btn { cursor: pointer; }
   border-top: 2px solid #000000;
   overflow-y: auto;
 }
-.text-toolbar .toolbar-done { margin-top: auto; }
+.text-toolbar .toolbar-done { margin-top: 0; }
 .hidden-input {
   position: fixed;
   left: 50%;
@@ -637,4 +638,22 @@ label.btn { cursor: pointer; }
   0% { transform: translateY(0) scale(0.6) rotate(0deg); opacity: 0; }
   12% { opacity: 1; }
   100% { transform: translateY(-110vh) scale(1.35) rotate(18deg); opacity: 0; }
+}
+
+
+/* ---------- Подсказка-бабочка на кнопке «Изменить» ---------- */
+#btn-editor-type { position: relative; overflow: visible; }
+.type-butterfly {
+  position: absolute;
+  top: -14px;
+  right: -8px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--accent);
+  pointer-events: none;
+  animation: bflyFlap 0.6s ease-in-out infinite alternate, hintBlink 1.8s ease-in-out infinite;
+}
+@keyframes hintBlink {
+  0%, 100% { opacity: 0.12; }
+  50% { opacity: 0.95; }
 }

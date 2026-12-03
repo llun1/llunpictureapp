@@ -621,6 +621,15 @@ $("btn-editor-edit-text").addEventListener("click", () => {
 });
 
 $("btn-editor-type").addEventListener("click", () => {
+  const hint = $("type-butterfly");
+  if (hint) hint.remove();
+
+  const t = editor.texts.find((x) => x.id === editor.selectedId);
+  if (t && t.text === "ТЕКСТ") {
+    t.text = "";
+    textInputEl.value = "";
+    renderEditor();
+  }
   textInputEl.focus();
 });
 
