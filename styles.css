@@ -572,5 +572,45 @@ body.kb-open .text-toolbar { display: none; }
 }
 @keyframes decorScroll {
   from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
+  to { transform: translateX(-25%); }
 }
+
+
+/* ---------- Полупрозрачные бабочки на экране выбора фото ---------- */
+.butterflies {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+.butterfly {
+  position: absolute;
+  color: rgba(255, 45, 149, 0.42);
+  font-size: 26px;
+  opacity: 0;
+  animation: bflyFade 13s ease-in-out infinite, bflyFlap 0.55s ease-in-out infinite alternate;
+}
+@keyframes bflyFlap {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0.35); }
+}
+@keyframes bflyFade {
+  0%, 100% { opacity: 0; }
+  12% { opacity: 0.32; }
+  50% { opacity: 0.42; }
+  88% { opacity: 0.1; }
+}
+
+/* Приветствие на экране выбора фото */
+.empty-state .welcome {
+  max-width: 340px;
+  margin: 0 auto 20px;
+  text-align: center;
+}
+
+.text-toolbar .select { width: 100%; }
+
+/* Текст и сердечки поверх бабочек */
+.empty-state .welcome,
+.empty-state .orbit-wrap { position: relative; z-index: 2; }

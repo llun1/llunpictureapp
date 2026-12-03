@@ -17,20 +17,8 @@
 </head>
 <body class="dark">
 
-  <!-- ======================= ПРИВЕТСТВИЕ ======================= -->
-  <div id="screen-home" class="screen active">
-    <div class="home-inner">
-      <p class="welcome">
-        привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
-        приложка чтобы шрифт импакт накладывать и еще приколы делать
-      </p>
-      <button class="btn primary start-btn" id="btn-start">Сделать картинку</button>
-    </div>
-    <div id="hearts" class="hearts"></div>
-  </div>
-
   <!-- ======================= РЕДАКТОР ======================= -->
-  <div id="screen-editor" class="screen">
+  <div id="screen-editor" class="screen active">
     <div class="topbar">
       <div class="topbar-title" id="topbar-decor"><div class="decor-track" id="decor-track"></div></div>
     </div>
@@ -38,6 +26,15 @@
     <div class="canvas-scroll">
       <canvas id="editor-canvas" class="hidden"></canvas>
       <div class="empty-state" id="editor-empty">
+        <div class="butterflies" aria-hidden="true">
+          <span class="butterfly" style="left:12%; top:20%; animation-delay:0s;">ƸӜƷ</span>
+          <span class="butterfly" style="left:74%; top:28%; animation-delay:4.5s;">ƸӜƷ</span>
+          <span class="butterfly" style="left:42%; top:66%; animation-delay:9s;">ƸӜƷ</span>
+        </div>
+        <p class="welcome">
+          привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
+          приложка чтобы шрифт импакт накладывать и еще приколы делать
+        </p>
         <div class="orbit-wrap" id="orbit-wrap">
           <div class="orbit">
             <span class="orbit-heart" style="--a:0deg">♥</span>
@@ -151,21 +148,18 @@
     </div>
   </div>
 
-  <!-- Плавающая панель текста над клавиатурой -->
+  <!-- Плавающая панель текста (видна, пока клавиатура закрыта) -->
   <div class="text-toolbar hidden" id="text-toolbar">
-    <div class="row">
-      <select id="editor-font" class="text-input select">
-        <option value="impact">Impact</option>
-        <option value="arial">Arial</option>
-        <option value="comic">Comic</option>
-        <option value="bebas">Bebas</option>
-        <option value="oswald">Oswald</option>
-        <option value="roboto">Roboto Cond</option>
-        <option value="montserrat">Montserrat</option>
-        <option value="lobster">Lobster</option>
-      </select>
-      <button class="btn primary" id="btn-editor-text-back">Готово</button>
-    </div>
+    <select id="editor-font" class="text-input select">
+      <option value="impact">Impact</option>
+      <option value="arial">Arial</option>
+      <option value="comic">Comic</option>
+      <option value="bebas">Bebas</option>
+      <option value="oswald">Oswald</option>
+      <option value="roboto">Roboto Cond</option>
+      <option value="montserrat">Montserrat</option>
+      <option value="lobster">Lobster</option>
+    </select>
     <div class="slider-row">
       <label>Размер</label>
       <div class="range-wrap">
@@ -181,9 +175,12 @@
       </div>
     </div>
     <div class="row">
-      <button class="btn" id="btn-editor-type">Ввод</button>
-      <button class="btn" id="btn-editor-delete">Удалить</button>
       <button class="btn" id="btn-editor-add-text">Добавить</button>
+      <button class="btn" id="btn-editor-delete">Удалить</button>
+      <button class="btn" id="btn-editor-type">Изменить</button>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="btn-editor-text-back">Готово</button>
     </div>
   </div>
 

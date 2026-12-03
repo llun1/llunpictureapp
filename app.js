@@ -70,7 +70,6 @@ const isMobile = isIOS || isAndroid;
 
 // ---------- DOM ----------
 const screens = {
-  home: $("screen-home"),
   editor: $("screen-editor"),
 };
 
@@ -113,30 +112,6 @@ document.querySelectorAll("[data-nav]").forEach((btn) => {
   btn.addEventListener("click", () => showScreen(btn.dataset.nav));
 });
 
-$("btn-start").addEventListener("click", () => {
-  playHearts();
-  setTimeout(() => {
-    showScreen("editor");
-    syncEditorUI();
-  }, 700);
-});
-
-function playHearts() {
-  const wrap = $("hearts");
-  if (!wrap) return;
-  for (let i = 0; i < 14; i++) {
-    const h = document.createElement("span");
-    h.className = "heart";
-    h.textContent = "♥";
-    h.style.left = (8 + Math.random() * 84) + "%";
-    h.style.fontSize = (14 + Math.random() * 20) + "px";
-    h.style.animationDelay = (Math.random() * 0.35) + "s";
-    h.style.animationDuration = (0.8 + Math.random() * 0.5) + "s";
-    wrap.appendChild(h);
-    setTimeout(() => h.remove(), 1700);
-  }
-}
-
 // ---------- Каваий-украшение верхней полосы ----------
 const DECOR = [
   "かわいい", "ねこ", "ハート", "さくら", "ラブ", "ちび", "ゆめ", "ほし",
@@ -146,23 +121,18 @@ const DECOR = [
   "♥", "♡", "✧", "☆", "❀", "✿", "♬", "☾"
 ];
 
-function randomizeTopbar(animate) {
+function randomizeTopbar() {
   const title = $("topbar-decor");
   const track = $("decor-track");
   if (!title || !track) return;
-  const n = 6 + Math.floor(Math.random() * 4);
+  const n = 16 + Math.floor(Math.random() * 8);
   const parts = [];
   for (let i = 0; i < n; i++) {
     parts.push(DECOR[Math.floor(Math.random() * DECOR.length)]);
   }
   const line = parts.join(" ");
-  if (animate) {
-    track.textContent = line + "   " + line;
-    title.classList.add("animating");
-  } else {
-    track.textContent = line;
-    title.classList.remove("animating");
-  }
+  track.textContent = [line, line, line, line].join("   ");
+  title.classList.add("animating");
 }
 
 // ---------- Текст ----------
@@ -487,6 +457,8 @@ function toggle(id, show) {
   if (el) el.classList.toggle("hidden", !show);
 }
 
+let lastToolbarH = 200;
+
 function syncEditorUI() {
   const has = !!editor.image;
   const m = editor.mode;
@@ -500,6 +472,21 @@ function syncEditorUI() {
   toggle("editor-row-save", has && !m);
   $("editor-empty").classList.toggle("hidden", has);
   editorCanvas.classList.toggle("hidden", !has);
+
+  // Резервируем место под панель текста, чтобы она не наезжала на фото
+  // и чтобы при открытии клавиатуры ничего не сдвигалось.
+  const scroll = document.querySelector("#screen-editor .canvas-scroll");
+  if (scroll) {
+    if (has && m === "text") {
+      const bar = $("text-toolbar");
+      if (bar && !document.body.classList.contains("kb-open")) {
+        lastToolbarH = bar.offsetHeight || lastToolbarH;
+      }
+      scroll.style.paddingBottom = (lastToolbarH + 12) + "px";
+    } else {
+      scroll.style.paddingBottom = "";
+    }
+  }
 }
 
 function syncAdjustUI() {
@@ -577,7 +564,7 @@ function loadImageIntoEditor(file) {
     syncEffectsUI();
     applyFormat();
     syncEditorUI();
-    randomizeTopbar(false);
+    randomizeTopbar();
   };
   img.onerror = () => URL.revokeObjectURL(url);
   img.src = url;
@@ -637,7 +624,7 @@ $("btn-editor-edit-text").addEventListener("click", () => {
     editor.lastFontSize = t.fontSize;
     editor.lastFont = t.font;
   }
-  selectText(t.id, true);
+  selectText(t.id, false);
 });
 
 $("btn-editor-type").addEventListener("click", () => {
@@ -649,7 +636,7 @@ $("btn-editor-add-text").addEventListener("click", () => {
   editor.texts.push(t);
   editor.lastFontSize = t.fontSize;
   editor.lastFont = t.font;
-  selectText(t.id, true);
+  selectText(t.id, false);
 });
 
 $("editor-text-input").addEventListener("input", (e) => {
@@ -1230,7 +1217,7 @@ async function init() {
   }
   setSaveLabel();
   syncEditorUI();
-  randomizeTopbar(!editor.image);
+  randomizeTopbar();
 }
 
 init();
