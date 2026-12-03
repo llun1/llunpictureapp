@@ -146,41 +146,41 @@
         <button class="btn primary" id="btn-editor-save">Сохранить</button>
       </div>
     </div>
-  </div>
 
-  <!-- Плавающая панель текста (видна, пока клавиатура закрыта) -->
-  <div class="text-toolbar hidden" id="text-toolbar">
-    <select id="editor-font" class="text-input select">
-      <option value="impact">Impact</option>
-      <option value="arial">Arial</option>
-      <option value="comic">Comic</option>
-      <option value="bebas">Bebas</option>
-      <option value="oswald">Oswald</option>
-      <option value="roboto">Roboto Cond</option>
-      <option value="montserrat">Montserrat</option>
-      <option value="lobster">Lobster</option>
-    </select>
-    <div class="slider-row">
-      <label>Размер</label>
-      <div class="range-wrap">
-        <input type="range" id="editor-size" min="0" max="12" step="1" value="6" />
-        <div class="ticks" id="size-ticks"></div>
+    <!-- Панель текста: статична внизу, клавиатура её перекрывает -->
+    <div class="text-toolbar hidden" id="text-toolbar">
+      <select id="editor-font" class="text-input select">
+        <option value="impact">Impact</option>
+        <option value="arial">Arial</option>
+        <option value="comic">Comic</option>
+        <option value="bebas">Bebas</option>
+        <option value="oswald">Oswald</option>
+        <option value="roboto">Roboto Cond</option>
+        <option value="montserrat">Montserrat</option>
+        <option value="lobster">Lobster</option>
+      </select>
+      <div class="slider-row">
+        <label>Размер</label>
+        <div class="range-wrap">
+          <input type="range" id="editor-size" min="0" max="12" step="1" value="6" />
+          <div class="ticks" id="size-ticks"></div>
+        </div>
       </div>
-    </div>
-    <div class="slider-row">
-      <label>Обводка</label>
-      <div class="range-wrap">
-        <input type="range" id="editor-stroke" min="0" max="10" step="1" value="6" />
-        <div class="ticks" id="stroke-ticks"></div>
+      <div class="slider-row">
+        <label>Обводка</label>
+        <div class="range-wrap">
+          <input type="range" id="editor-stroke" min="0" max="10" step="1" value="6" />
+          <div class="ticks" id="stroke-ticks"></div>
+        </div>
       </div>
-    </div>
-    <div class="row">
-      <button class="btn" id="btn-editor-add-text">Добавить</button>
-      <button class="btn" id="btn-editor-delete">Удалить</button>
-      <button class="btn" id="btn-editor-type">Изменить</button>
-    </div>
-    <div class="row">
-      <button class="btn primary" id="btn-editor-text-back">Готово</button>
+      <div class="row">
+        <button class="btn" id="btn-editor-add-text">Добавить</button>
+        <button class="btn" id="btn-editor-delete">Удалить</button>
+        <button class="btn" id="btn-editor-type">Изменить</button>
+      </div>
+      <div class="row toolbar-done">
+        <button class="btn primary" id="btn-editor-text-back">Готово</button>
+      </div>
     </div>
   </div>
 
