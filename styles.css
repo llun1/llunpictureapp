@@ -37,7 +37,7 @@ html { height: 100%; overflow: hidden; }
 body {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  height: var(--app-h, 100%);
   overflow: hidden;
   overscroll-behavior: none;
   --safe-top: env(safe-area-inset-top, 0px);
@@ -559,8 +559,6 @@ label.btn { cursor: pointer; }
 
 
 
-/* Панель текста прячется под клавиатуру, пока идёт ввод */
-body.kb-open .text-toolbar { display: none; }
 
 /* Бегущая строка в чёрной полосе */
 .decor-track {
@@ -614,3 +612,26 @@ body.kb-open .text-toolbar { display: none; }
 /* Текст и сердечки поверх бабочек */
 .empty-state .welcome,
 .empty-state .orbit-wrap { position: relative; z-index: 2; }
+
+
+/* ---------- Сердечки на весь экран после сохранения ---------- */
+.celebrate-hearts {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 300;
+}
+.celebrate-heart {
+  position: absolute;
+  bottom: -10px;
+  color: var(--accent);
+  animation-name: celebrateUp;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+@keyframes celebrateUp {
+  0% { transform: translateY(0) scale(0.6) rotate(0deg); opacity: 0; }
+  12% { opacity: 1; }
+  100% { transform: translateY(-110vh) scale(1.35) rotate(18deg); opacity: 0; }
+}

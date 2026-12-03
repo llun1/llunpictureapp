@@ -76,6 +76,16 @@ const screens = {
 const editorCanvas = $("editor-canvas");
 const editorCtx = editorCanvas.getContext("2d");
 
+// Фиксируем высоту приложения, чтобы клавиатура не сжимала фото
+function lockAppHeight() {
+  document.documentElement.style.setProperty("--app-h", window.innerHeight + "px");
+}
+lockAppHeight();
+window.addEventListener("orientationchange", () => setTimeout(lockAppHeight, 300));
+window.addEventListener("resize", () => {
+  if (document.activeElement !== $("editor-text-input")) lockAppHeight();
+});
+
 // ---------- Состояние ----------
 const editor = {
   image: null,
@@ -457,8 +467,6 @@ function toggle(id, show) {
   if (el) el.classList.toggle("hidden", !show);
 }
 
-let lastToolbarH = 200;
-
 function syncEditorUI() {
   const has = !!editor.image;
   const m = editor.mode;
@@ -472,21 +480,6 @@ function syncEditorUI() {
   toggle("editor-row-save", has && !m);
   $("editor-empty").classList.toggle("hidden", has);
   editorCanvas.classList.toggle("hidden", !has);
-
-  // Резервируем место под панель текста, чтобы она не наезжала на фото
-  // и чтобы при открытии клавиатуры ничего не сдвигалось.
-  const scroll = document.querySelector("#screen-editor .canvas-scroll");
-  if (scroll) {
-    if (has && m === "text") {
-      const bar = $("text-toolbar");
-      if (bar && !document.body.classList.contains("kb-open")) {
-        lastToolbarH = bar.offsetHeight || lastToolbarH;
-      }
-      scroll.style.paddingBottom = (lastToolbarH + 12) + "px";
-    } else {
-      scroll.style.paddingBottom = "";
-    }
-  }
 }
 
 function syncAdjustUI() {
@@ -1182,6 +1175,23 @@ async function saveAction(dataURL, filename) {
   toast("Не удалось сохранить");
 }
 
+function celebrateHearts() {
+  const wrap = document.createElement("div");
+  wrap.className = "celebrate-hearts";
+  document.body.appendChild(wrap);
+  for (let i = 0; i < 26; i++) {
+    const h = document.createElement("span");
+    h.className = "celebrate-heart";
+    h.textContent = "♥";
+    h.style.left = (Math.random() * 100) + "%";
+    h.style.fontSize = (14 + Math.random() * 22) + "px";
+    h.style.animationDelay = (Math.random() * 0.5) + "s";
+    h.style.animationDuration = (1.1 + Math.random() * 0.8) + "s";
+    wrap.appendChild(h);
+  }
+  setTimeout(() => wrap.remove(), 2800);
+}
+
 function setSaveLabel() {
   const btn = $("btn-editor-save");
   if (btn) btn.textContent = isMobile ? "Сохранить" : "Копировать";
@@ -1190,6 +1200,7 @@ function setSaveLabel() {
 $("btn-editor-save").addEventListener("click", async () => {
   if (!editor.image || editor.mode === "crop") return;
   await saveAction(editorCanvas.toDataURL("image/png"), "picture.png");
+  celebrateHearts();
 });
 
 // ---------- Инициализация ----------
