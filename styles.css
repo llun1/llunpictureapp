@@ -482,15 +482,14 @@ label.btn { cursor: pointer; }
   opacity: 0.55;
 }
 
-/* ---------- Компактный ввод текста при открытой клавиатуре ---------- */
-.text-extra {
-  overflow: hidden;
-  max-height: 600px;
-  opacity: 1;
-  transition: max-height 0.12s ease, opacity 0.1s ease;
+/* ---------- Поле ввода текста закреплено сверху ---------- */
+.text-dock {
+  flex-shrink: 0;
+  padding: 8px;
+  background: var(--panel);
+  border-bottom: 2px solid #000000;
 }
-body.kb-open .text-extra { max-height: 0; opacity: 0; }
-body.kb-open #editor-text-input { min-height: 84px; }
+.text-dock .text-input { min-height: 48px; }
 
 /* ---------- Кнопка выбора фото с орбитой сердечек ---------- */
 .orbit-wrap {

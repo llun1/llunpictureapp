@@ -77,31 +77,6 @@ const screens = {
 const editorCanvas = $("editor-canvas");
 const editorCtx = editorCanvas.getContext("2d");
 
-// Клавиатура: не меняем высоту раскладки (это давало рывки),
-// а поднимаем панель трансформом — без перерасчёта layout.
-let kbFrame = 0;
-function syncKeyboardOffset() {
-  if (kbFrame) return;
-  kbFrame = requestAnimationFrame(() => {
-    kbFrame = 0;
-    const panel = $("editor-panel");
-    if (!panel) return;
-    const vv = window.visualViewport;
-    let kb = 0;
-    if (vv) kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-    if (document.body.classList.contains("kb-open") && kb > 0) {
-      panel.style.transform = "translateY(-" + Math.round(kb) + "px)";
-    } else {
-      panel.style.transform = "";
-    }
-  });
-}
-window.addEventListener("resize", syncKeyboardOffset);
-if (window.visualViewport) {
-  window.visualViewport.addEventListener("resize", syncKeyboardOffset);
-  window.visualViewport.addEventListener("scroll", syncKeyboardOffset);
-}
-
 // ---------- Состояние ----------
 const editor = {
   image: null,
@@ -444,7 +419,7 @@ function renderEditor() {
 
   // Эффекты накладываются поверх картинки и текста.
   // Во время ввода/перетаскивания пропускаем тяжёлую обработку ради плавности.
-  const skipEffects = editor.dragging || document.body.classList.contains("kb-open");
+  const skipEffects = editor.dragging || document.activeElement === $("editor-text-input");
   if (!skipEffects) applySurfaceEffects(editorCtx, W, H);
 
   if (editor.selectedId != null) {
@@ -513,9 +488,9 @@ function syncEditorUI() {
   toggle("editor-format", has && m === "format");
   toggle("editor-effects", has && m === "effects");
   toggle("editor-crop", has && m === "crop");
+  toggle("text-dock", has && m === "text");
   toggle("editor-selected", has && m === "text");
   toggle("editor-row-save", has && !m);
-  toggle("editor-hint", has && !m);
   $("editor-empty").classList.toggle("hidden", has);
   editorCanvas.classList.toggle("hidden", !has);
 }
@@ -1067,7 +1042,6 @@ editorCanvas.addEventListener("touchmove", (e) => {
 // ---------- Клавиатура ----------
 const textInputEl = $("editor-text-input");
 const kbdClose = $("kbd-close");
-const kbdDim = $("kbd-dim");
 
 function positionKbdClose() {
   const vv = window.visualViewport;
@@ -1084,19 +1058,13 @@ function positionKbdClose() {
 }
 
 textInputEl.addEventListener("focus", () => {
-  document.body.classList.add("kb-open");
   kbdClose.classList.remove("hidden");
-  kbdDim.classList.add("show");
   positionKbdClose();
-  syncKeyboardOffset();
-  setTimeout(function(){ positionKbdClose(); syncKeyboardOffset(); }, 250);
-  setTimeout(function(){ positionKbdClose(); syncKeyboardOffset(); }, 500);
+  setTimeout(positionKbdClose, 250);
+  setTimeout(positionKbdClose, 500);
 });
 textInputEl.addEventListener("blur", () => {
-  document.body.classList.remove("kb-open");
   kbdClose.classList.add("hidden");
-  kbdDim.classList.remove("show");
-  syncKeyboardOffset();
   renderEditor();
 });
 kbdClose.addEventListener("click", (e) => {
