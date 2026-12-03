@@ -522,6 +522,46 @@ $("editor-text-input").addEventListener("input", (e) => {
   if (t) { t.text = e.target.value; renderEditor(); }
 });
 
+// ---------- Клавиатура: кнопка «Готово» и тап вне поля ----------
+const textInputEl = $("editor-text-input");
+const kbdClose = $("kbd-close");
+
+function positionKbdClose() {
+  let bottom = 12;
+  const vv = window.visualViewport;
+  if (vv) {
+    const kb = window.innerHeight - vv.height - vv.offsetTop;
+    bottom = Math.max(0, kb) + 12;
+  }
+  kbdClose.style.bottom = bottom + "px";
+}
+
+textInputEl.addEventListener("focus", () => {
+  kbdClose.classList.remove("hidden");
+  positionKbdClose();
+});
+textInputEl.addEventListener("blur", () => {
+  kbdClose.classList.add("hidden");
+});
+kbdClose.addEventListener("click", (e) => {
+  e.preventDefault();
+  textInputEl.blur();
+});
+if (window.visualViewport) {
+  const reposition = () => {
+    if (document.activeElement === textInputEl) positionKbdClose();
+  };
+  window.visualViewport.addEventListener("resize", reposition);
+  window.visualViewport.addEventListener("scroll", reposition);
+}
+
+// Тап в любом месте вне поля ввода закрывает клавиатуру
+document.addEventListener("pointerdown", (e) => {
+  if (document.activeElement === textInputEl && e.target !== textInputEl) {
+    textInputEl.blur();
+  }
+}, true);
+
 $("editor-size").addEventListener("input", (e) => {
   const idx = Number(e.target.value);
   const fontSize = SIZE_STEPS[idx] / 100;
