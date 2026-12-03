@@ -1,25 +1,31 @@
 /* ============================================================
-   Meme Studio — минималистичный монохромный интерфейс
+   Meme Studio — монохромный интерфейс в стиле liquid glass
    ============================================================ */
 
 body.dark {
-  --bg: #0e0f11;
-  --text: #f2f3f5;
+  --bg-1: #171a20;
+  --bg-2: #07080a;
+  --text: #f3f4f6;
   --muted: #9aa0a6;
-  --surface: #17191c;
-  --surface2: #1f2226;
-  --border: rgba(242, 243, 245, 0.14);
-  --border-strong: rgba(242, 243, 245, 0.34);
+  --glass: rgba(255, 255, 255, 0.06);
+  --glass-2: rgba(255, 255, 255, 0.1);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-hi: rgba(255, 255, 255, 0.2);
+  --shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+  --canvas-bg: rgba(255, 255, 255, 0.04);
 }
 
 body.light {
-  --bg: #ffffff;
-  --text: #111315;
-  --muted: #6b7076;
-  --surface: #f4f5f6;
-  --surface2: #e9ebed;
-  --border: rgba(17, 19, 21, 0.14);
-  --border-strong: rgba(17, 19, 21, 0.34);
+  --bg-1: #ffffff;
+  --bg-2: #e2e6ec;
+  --text: #0f1113;
+  --muted: #5f666d;
+  --glass: rgba(255, 255, 255, 0.55);
+  --glass-2: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.85);
+  --glass-hi: rgba(255, 255, 255, 0.95);
+  --shadow: 0 18px 44px rgba(0, 0, 0, 0.1);
+  --canvas-bg: rgba(255, 255, 255, 0.6);
 }
 
 * {
@@ -32,7 +38,6 @@ html, body {
   padding: 0;
   width: 100%;
   height: 100%;
-  background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   overscroll-behavior: none;
@@ -41,8 +46,6 @@ html, body {
   -webkit-text-size-adjust: 100%;
 }
 
-/* Страница не скроллится: убирает «сворачивание» вкладки
-   и прокрутку фона при перетаскивании текста */
 html { height: 100%; overflow: hidden; }
 
 body {
@@ -50,8 +53,15 @@ body {
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+  background: var(--bg-2);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+body.dark {
+  background: radial-gradient(125% 95% at 50% -10%, #1c2027 0%, #0b0c0f 55%, #060708 100%);
+}
+body.light {
+  background: radial-gradient(125% 95% at 50% -10%, #ffffff 0%, #eef1f5 55%, #e0e4ea 100%);
 }
 
 /* ---------- Экраны ---------- */
@@ -64,18 +74,6 @@ body {
 .screen.active { display: flex; }
 
 .hidden { display: none !important; }
-
-/* Скрытый, но реально присутствующий input: label надёжно открывает
-   нативный выбор фото в любом WebView */
-.file-input {
-  position: fixed;
-  left: -9999px;
-  top: 0;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
 
 /* ---------- Главный экран ---------- */
 .home-inner {
@@ -106,7 +104,7 @@ body {
   font-size: 14px;
   margin: 0 0 22px;
   padding-bottom: 22px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--glass-border);
 }
 
 .list-btn {
@@ -115,45 +113,41 @@ body {
   flex-direction: column;
   gap: 4px;
   text-align: left;
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 16px 18px;
   color: var(--text);
+  padding: 18px 20px;
+  border-radius: 22px;
+  border: 1px solid var(--glass-border);
+  background: linear-gradient(180deg, var(--glass-2), var(--glass));
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: inset 0 1px 0 var(--glass-hi), var(--shadow);
   cursor: pointer;
-  transition: background 0.12s ease;
+  transition: transform 0.12s ease, filter 0.12s ease;
 }
-.list-btn:active { background: var(--surface); }
+.list-btn:active { transform: scale(0.985); filter: brightness(0.95); }
 
-.list-title {
-  font-size: 15px;
-  font-weight: 600;
-}
-.list-desc {
-  font-size: 13px;
-  color: var(--muted);
-}
+.list-title { font-size: 15px; font-weight: 600; }
+.list-desc { font-size: 13px; color: var(--muted); }
 
-/* ---------- Верхняя панель ---------- */
+/* ---------- Стеклянные панели ---------- */
 .topbar {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
   padding-top: calc(8px + var(--safe-top));
-  background: var(--bg);
-  border-bottom: 1px solid var(--border);
+  background: var(--glass);
+  border-bottom: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(26px) saturate(180%);
+  box-shadow: inset 0 1px 0 var(--glass-hi);
   flex-shrink: 0;
 }
-.topbar-title {
-  flex: 1;
-  text-align: center;
-  font-size: 14px;
-  font-weight: 600;
-}
+.topbar-title { flex: 1; text-align: center; font-size: 14px; font-weight: 600; }
+
 .text-btn {
   min-height: 40px;
-  padding: 0 8px;
+  padding: 0 10px;
   border: none;
   background: none;
   color: var(--muted);
@@ -185,8 +179,10 @@ body {
   display: block;
   max-width: 100%;
   max-height: 100%;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--canvas-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
   touch-action: none;
 }
 
@@ -204,37 +200,34 @@ body {
   max-height: 100%;
   width: auto;
   height: auto;
-  border: 1px solid var(--border);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
 }
 
-.empty-state {
-  text-align: center;
-  color: var(--muted);
-  font-size: 14px;
-}
+.empty-state { text-align: center; color: var(--muted); font-size: 14px; }
 .empty-state p { margin: 0; }
 
-/* ---------- Панель ---------- */
+/* ---------- Панель управления ---------- */
 .panel {
   flex-shrink: 0;
   padding: 12px;
   padding-bottom: calc(12px + var(--safe-bottom));
-  background: var(--bg);
-  border-top: 1px solid var(--border);
+  background: var(--glass);
+  border-top: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(26px) saturate(180%);
+  box-shadow: inset 0 1px 0 var(--glass-hi);
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-.panel-scroll {
-  max-height: 46vh;
-  overflow-y: auto;
-}
+.panel-scroll { max-height: 46vh; overflow-y: auto; }
 
-.row {
-  display: flex;
-  gap: 10px;
-}
+.row { display: flex; gap: 10px; }
 .row .btn { flex: 1; }
+
+.stack { display: flex; flex-direction: column; gap: 10px; }
 
 .btn {
   display: flex;
@@ -242,31 +235,39 @@ body {
   justify-content: center;
   min-height: 46px;
   padding: 0 16px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: transparent;
+  border-radius: 16px;
+  border: 1px solid var(--glass-border);
+  background: linear-gradient(180deg, var(--glass-2), var(--glass));
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+  box-shadow: inset 0 1px 0 var(--glass-hi), 0 2px 6px rgba(0, 0, 0, 0.12);
   color: var(--text);
   font-size: 15px;
   font-weight: 500;
+  font-family: inherit;
   cursor: pointer;
-  transition: background 0.12s ease;
+  transition: transform 0.1s ease, filter 0.1s ease;
 }
-.btn:active { background: var(--surface); }
+.btn:active { transform: scale(0.98); filter: brightness(0.95); }
 .btn.primary {
-  background: var(--surface2);
-  border-color: var(--border-strong);
+  background: linear-gradient(180deg, var(--glass-hi), var(--glass-2));
+  border-color: var(--glass-hi);
   font-weight: 600;
 }
-.btn.primary:active { background: var(--surface); }
+.btn.active {
+  border-color: var(--glass-hi);
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 var(--glass-hi), 0 0 0 1px var(--glass-border);
+}
 
 label.btn { cursor: pointer; }
 
 .text-input {
   width: 100%;
   min-height: 44px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: transparent;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: var(--glass);
   color: var(--text);
   font-size: 16px;
   padding: 10px 12px;
@@ -275,18 +276,11 @@ label.btn { cursor: pointer; }
   resize: none;
   font-family: inherit;
 }
-.text-input:focus {
-  outline: none;
-  border-color: var(--border-strong);
-}
+.text-input:focus { outline: none; border-color: var(--glass-hi); }
 
-.slider-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
+.slider-row { display: flex; align-items: center; gap: 12px; }
 .slider-row label {
-  width: 76px;
+  width: 104px;
   font-size: 13px;
   color: var(--muted);
   flex-shrink: 0;
@@ -298,12 +292,7 @@ label.btn { cursor: pointer; }
   background: transparent;
 }
 
-.hint {
-  text-align: center;
-  font-size: 12px;
-  color: var(--muted);
-  margin: 0;
-}
+.hint { text-align: center; font-size: 12px; color: var(--muted); margin: 0; }
 
 /* ---------- Шаги ---------- */
 .steps {
@@ -311,8 +300,10 @@ label.btn { cursor: pointer; }
   gap: 22px;
   padding: 10px 16px 0;
   padding-top: calc(10px + var(--safe-top));
-  background: var(--bg);
-  border-bottom: 1px solid var(--border);
+  background: var(--glass);
+  border-bottom: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(26px) saturate(180%);
   flex-shrink: 0;
 }
 .step {
@@ -322,43 +313,54 @@ label.btn { cursor: pointer; }
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
 }
-.step.active {
-  color: var(--text);
-  border-bottom-color: var(--text);
-  font-weight: 600;
-}
+.step.active { color: var(--text); border-bottom-color: var(--text); font-weight: 600; }
 .step.done { color: var(--muted); }
 
-.demo-step {
-  display: none;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-}
+.demo-step { display: none; flex-direction: column; flex: 1; min-height: 0; }
 .demo-step.active { display: flex; }
 
 /* ---------- Слои демотиватора ---------- */
 .layer {
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  background: var(--glass);
   padding: 10px;
   margin-bottom: 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.layer-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.layer-label {
-  font-size: 12px;
+.layer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.layer-label { font-size: 12px; color: var(--muted); }
+
+/* ---------- Чипы форматов ---------- */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass);
   color: var(--muted);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.chip.active { background: var(--glass-2); border-color: var(--glass-hi); color: var(--text); font-weight: 600; }
+
+/* ---------- Скрытый input для выбора фото ---------- */
+.file-input {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 
-/* ---------- Тост-уведомление ---------- */
+/* ---------- Тост ---------- */
 .toast {
   position: fixed;
   left: 50%;
@@ -366,9 +368,13 @@ label.btn { cursor: pointer; }
   transform: translate(-50%, 12px);
   max-width: 88vw;
   padding: 10px 16px;
-  border-radius: 8px;
-  background: var(--text);
-  color: var(--bg);
+  border-radius: 14px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-2);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: var(--shadow);
+  color: var(--text);
   font-size: 13px;
   font-weight: 500;
   text-align: center;
@@ -377,42 +383,4 @@ label.btn { cursor: pointer; }
   transition: opacity 0.18s ease, transform 0.18s ease;
   z-index: 100;
 }
-.toast.show {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-
-/* ---------- Вертикальные группы в панели ---------- */
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-/* ---------- Чипы форматов ---------- */
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.chip {
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13px;
-  font-family: inherit;
-  cursor: pointer;
-}
-.chip.active {
-  border-color: var(--border-strong);
-  color: var(--text);
-  font-weight: 600;
-}
-
-.btn.active {
-  border-color: var(--border-strong);
-  color: var(--text);
-  font-weight: 600;
-}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }

@@ -2,7 +2,6 @@
 
 /* ============================================================
    Meme Studio — Telegram Mini App
-   Редактор мемов + мастер демотиваторов
    ============================================================ */
 
 // ---------- Telegram WebApp ----------
@@ -39,10 +38,8 @@ function applyTheme() {
   body.classList.add(dark ? "dark" : "light");
   const root = document.documentElement.style;
   root.setProperty("--bg", p.bg_color);
-  root.setProperty("--text", p.text_color || (dark ? "#f2f3f5" : "#111315"));
-  root.setProperty("--muted", p.hint_color || (dark ? "#9aa0a6" : "#6b7076"));
-  root.setProperty("--surface", p.secondary_bg_color || (dark ? "#17191c" : "#f4f5f6"));
-  root.setProperty("--surface2", p.secondary_bg_color || (dark ? "#1f2226" : "#e9ebed"));
+  root.setProperty("--text", p.text_color || (dark ? "#f3f4f6" : "#0f1113"));
+  root.setProperty("--muted", p.hint_color || (dark ? "#9aa0a6" : "#5f666d"));
 }
 
 applyTheme();
@@ -71,7 +68,6 @@ const screens = {
 
 const editorCanvas = $("editor-canvas");
 const editorCtx = editorCanvas.getContext("2d");
-const SUPPORTS_FILTER = typeof editorCtx.filter === "string";
 
 const demoCanvases = [$("demo-canvas"), $("demo-canvas-2")].map((node) => ({
   node,
@@ -81,14 +77,16 @@ const demoCanvases = [$("demo-canvas"), $("demo-canvas-2")].map((node) => ({
 // ---------- Состояние редактора ----------
 const editor = {
   image: null,
+  imgVersion: 0,
   srcW: 0,
   srcH: 0,
-  format: "original",   // original | 1:1 | 4:5 | 9:16 | 16:9 | 4:3 | 3:4
-  fit: "stretch",       // stretch | crop
-  adjust: { brightness: 0, contrast: 0, warmth: 0, grain: 0 },
+  format: "original",
+  fit: "stretch",
+  adjust: { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 },
   texts: [],
   selectedId: null,
-  mode: null,           // null | text | adjust | format
+  mode: null,        // null | text | adjust | format | crop
+  crop: null,        // { rect, action, startRect, startPoint, base }
   dragging: false,
   dragStart: null,
 };
@@ -99,11 +97,7 @@ function newText(text) {
 }
 
 // ---------- Состояние демотиватора ----------
-const demo = {
-  image: null,
-  layers: [{ id: 1, text: "" }],
-  step: "image",
-};
+const demo = { image: null, layers: [{ id: 1, text: "" }], step: "image" };
 let layerUid = 2;
 
 // ---------- Навигация ----------
@@ -125,7 +119,7 @@ $("btn-go-demo").addEventListener("click", () => {
   setDemoStep(demo.image ? "text" : "image");
 });
 
-// ---------- Текст на canvas ----------
+// ---------- Текст ----------
 function renderText(ctx, item, W, H) {
   const fontSize = item.fontSize * H;
   const lines = String(item.text).split("\n");
@@ -142,7 +136,6 @@ function renderText(ctx, item, W, H) {
   ctx.lineWidth = Math.max(fontSize * item.stroke, 2);
   ctx.strokeStyle = "#000000";
   ctx.fillStyle = "#ffffff";
-
   lines.forEach((line, i) => {
     const y = startY + i * lineH;
     ctx.strokeText(line, cx, y);
@@ -176,7 +169,40 @@ function wrapText(ctx, text, maxWidth) {
   return lines.length ? lines : [];
 }
 
-// ---------- Коррекция фото ----------
+// ---------- Коррекция (пиксельная — работает без canvas.filter) ----------
+function hasPixelAdjust() {
+  const a = editor.adjust;
+  return a.brightness !== 0 || a.contrast !== 0 || a.saturation !== 0;
+}
+
+function applyPixelAdjustToCtx(ctx, W, H) {
+  const a = editor.adjust;
+  const bright = a.brightness * 255;
+  const contrast = 1 + a.contrast;
+  const sat = 1 + a.saturation;
+
+  const imgData = ctx.getImageData(0, 0, W, H);
+  const d = imgData.data;
+
+  for (let i = 0; i < d.length; i += 4) {
+    let r = (d[i] - 128) * contrast + 128 + bright;
+    let g = (d[i + 1] - 128) * contrast + 128 + bright;
+    let b = (d[i + 2] - 128) * contrast + 128 + bright;
+
+    if (sat !== 1) {
+      const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+      r = gray + (r - gray) * sat;
+      g = gray + (g - gray) * sat;
+      b = gray + (b - gray) * sat;
+    }
+
+    d[i] = r < 0 ? 0 : r > 255 ? 255 : r;
+    d[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+    d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
 let noiseCanvas = null;
 function getNoiseCanvas() {
   if (noiseCanvas) return noiseCanvas;
@@ -193,12 +219,6 @@ function getNoiseCanvas() {
   x.putImageData(data, 0, 0);
   noiseCanvas = c;
   return c;
-}
-
-function buildFilter() {
-  const b = clamp(1 + editor.adjust.brightness, 0, 3);
-  const c = clamp(1 + editor.adjust.contrast, 0, 3);
-  return `brightness(${b}) contrast(${c})`;
 }
 
 function applyWarmth(ctx, W, H) {
@@ -225,26 +245,34 @@ function applyGrain(ctx, W, H) {
   ctx.restore();
 }
 
+// Кэш базового изображения с коррекцией
+let baseCache = { key: "", canvas: null };
+
+function drawImageBase(x, W, H) {
+  // Растягиваем на весь кадр: при смене формата фото «сжимается»,
+  // а не обрезается. Обрезка — отдельный интерактивный режим.
+  x.drawImage(editor.image, 0, 0, W, H);
+}
+
+function getBaseCanvas(W, H) {
+  const a = editor.adjust;
+  const key = [editor.imgVersion, W, H, editor.format, editor.fit,
+    a.brightness, a.contrast, a.saturation].join("|");
+  if (baseCache.key === key && baseCache.canvas) return baseCache.canvas;
+
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const x = c.getContext("2d");
+  drawImageBase(x, W, H);
+  if (hasPixelAdjust()) applyPixelAdjustToCtx(x, W, H);
+
+  baseCache = { key: key, canvas: c };
+  return c;
+}
+
 function drawBaseImage(ctx, W, H) {
-  const img = editor.image;
-  const iw = img.naturalWidth;
-  const ih = img.naturalHeight;
-
-  ctx.save();
-  if (SUPPORTS_FILTER) ctx.filter = buildFilter();
-
-  if (editor.format === "original" || editor.fit === "stretch") {
-    // растягиваем на весь холст — без обрезки (для квадрата и пресетов)
-    ctx.drawImage(img, 0, 0, W, H);
-  } else {
-    // обрезка: заполняем кадр с сохранением пропорций
-    const s = Math.max(W / iw, H / ih);
-    const dw = iw * s;
-    const dh = ih * s;
-    ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
-  }
-
-  ctx.restore();
+  ctx.drawImage(getBaseCanvas(W, H), 0, 0);
   applyWarmth(ctx, W, H);
   applyGrain(ctx, W, H);
 }
@@ -304,7 +332,7 @@ function applyFormat() {
   renderEditor();
 }
 
-// ---------- UI редактора ----------
+// ---------- UI ----------
 function toggle(id, show) {
   const el = $(id);
   if (el) el.classList.toggle("hidden", !show);
@@ -317,8 +345,9 @@ function syncEditorUI() {
   toggle("editor-main", has && !m);
   toggle("editor-adjust", has && m === "adjust");
   toggle("editor-format", has && m === "format");
+  toggle("editor-crop", has && m === "crop");
   toggle("editor-selected", has && m === "text");
-  toggle("editor-row-save", has);
+  toggle("editor-row-save", has && m !== "crop");
   toggle("editor-hint", has && !m);
   $("editor-empty").classList.toggle("hidden", has);
   editorCanvas.classList.toggle("hidden", !has);
@@ -327,6 +356,7 @@ function syncEditorUI() {
 function syncAdjustUI() {
   $("adj-brightness").value = Math.round(editor.adjust.brightness * 100);
   $("adj-contrast").value = Math.round(editor.adjust.contrast * 100);
+  $("adj-saturation").value = Math.round(editor.adjust.saturation * 100);
   $("adj-warmth").value = Math.round(editor.adjust.warmth * 50);
   $("adj-grain").value = Math.round(editor.adjust.grain * 100);
 }
@@ -335,8 +365,7 @@ function syncFormatUI() {
   document.querySelectorAll("#format-chips .chip").forEach((c) => {
     c.classList.toggle("active", c.dataset.format === editor.format);
   });
-  $("btn-fit-stretch").classList.toggle("active", editor.fit === "stretch");
-  $("btn-fit-crop").classList.toggle("active", editor.fit === "crop");
+  $("btn-fit-stretch").classList.add("active");
 }
 
 // ---------- Загрузка фото ----------
@@ -351,12 +380,14 @@ function loadImageIntoEditor(file) {
     editor.srcW = Math.max(1, Math.round(w * scale));
     editor.srcH = Math.max(1, Math.round(h * scale));
     editor.image = img;
+    editor.imgVersion++;
     editor.format = "original";
     editor.fit = "stretch";
-    editor.adjust = { brightness: 0, contrast: 0, warmth: 0, grain: 0 };
+    editor.adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 };
     editor.texts = [];
     editor.selectedId = null;
     editor.mode = null;
+    editor.crop = null;
     syncAdjustUI();
     syncFormatUI();
     applyFormat();
@@ -388,10 +419,7 @@ function selectText(id) {
 
 $("btn-editor-edit-text").addEventListener("click", () => {
   let t = editor.texts[editor.texts.length - 1];
-  if (!t) {
-    t = newText("ТЕКСТ");
-    editor.texts.push(t);
-  }
+  if (!t) { t = newText("ТЕКСТ"); editor.texts.push(t); }
   selectText(t.id);
   $("editor-text-input").focus();
   $("editor-text-input").select();
@@ -455,6 +483,10 @@ $("adj-contrast").addEventListener("input", (e) => {
   editor.adjust.contrast = Number(e.target.value) / 100;
   scheduleRender();
 });
+$("adj-saturation").addEventListener("input", (e) => {
+  editor.adjust.saturation = Number(e.target.value) / 100;
+  scheduleRender();
+});
 $("adj-warmth").addEventListener("input", (e) => {
   editor.adjust.warmth = Number(e.target.value) / 50;
   scheduleRender();
@@ -465,7 +497,7 @@ $("adj-grain").addEventListener("input", (e) => {
 });
 
 $("btn-adjust-reset").addEventListener("click", () => {
-  editor.adjust = { brightness: 0, contrast: 0, warmth: 0, grain: 0 };
+  editor.adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 };
   syncAdjustUI();
   renderEditor();
 });
@@ -490,13 +522,184 @@ $("btn-fit-stretch").addEventListener("click", () => {
 });
 
 $("btn-fit-crop").addEventListener("click", () => {
-  editor.fit = "crop";
-  syncFormatUI();
-  renderEditor();
+  enterCropMode();
 });
 
 $("btn-format-done").addEventListener("click", () => {
   editor.mode = null;
+  syncEditorUI();
+});
+
+// ---------- Кадрирование ----------
+function initialCropRect(W, H, ratio) {
+  if (!ratio) {
+    const m = Math.min(W, H) * 0.06;
+    return { x: m, y: m, w: W - 2 * m, h: H - 2 * m };
+  }
+  let w = W;
+  let h = W / ratio;
+  if (h > H) { h = H; w = H * ratio; }
+  return { x: (W - w) / 2, y: (H - h) / 2, w: w, h: h };
+}
+
+function buildCropBase(W, H) {
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const x = c.getContext("2d");
+  x.drawImage(editor.image, 0, 0, W, H);
+  if (hasPixelAdjust()) applyPixelAdjustToCtx(x, W, H);
+  return c;
+}
+
+function enterCropMode() {
+  if (!editor.image) return;
+  editor.mode = "crop";
+  editorCanvas.width = editor.srcW;
+  editorCanvas.height = editor.srcH;
+
+  let ratio = null;
+  if (editor.format !== "original") {
+    const p = editor.format.split(":");
+    ratio = Number(p[0]) / Number(p[1]);
+  }
+
+  editor.crop = {
+    rect: initialCropRect(editor.srcW, editor.srcH, ratio),
+    action: null,
+    startRect: null,
+    startPoint: null,
+    base: buildCropBase(editor.srcW, editor.srcH),
+  };
+  syncEditorUI();
+  renderCrop();
+}
+
+function renderCrop() {
+  const W = editorCanvas.width;
+  const H = editorCanvas.height;
+  const ctx = editorCtx;
+  ctx.clearRect(0, 0, W, H);
+  if (editor.crop && editor.crop.base) ctx.drawImage(editor.crop.base, 0, 0);
+
+  const r = editor.crop.rect;
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.rect(r.x, r.y, r.w, r.h);
+  ctx.fill("evenodd");
+
+  ctx.strokeStyle = "rgba(255,255,255,0.9)";
+  ctx.lineWidth = Math.max(2, W * 0.0025);
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+
+  ctx.strokeStyle = "rgba(255,255,255,0.25)";
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 3; i++) {
+    ctx.beginPath(); ctx.moveTo(r.x + (r.w * i) / 3, r.y); ctx.lineTo(r.x + (r.w * i) / 3, r.y + r.h); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(r.x, r.y + (r.h * i) / 3); ctx.lineTo(r.x + r.w, r.y + (r.h * i) / 3); ctx.stroke();
+  }
+
+  const hs = Math.max(14, W * 0.017);
+  ctx.fillStyle = "rgba(255,255,255,0.95)";
+  [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]].forEach((pt) => {
+    ctx.fillRect(pt[0] - hs / 2, pt[1] - hs / 2, hs, hs);
+  });
+  ctx.restore();
+}
+
+function handleCropDown(e) {
+  editorCanvas.setPointerCapture(e.pointerId);
+  const p = canvasPoint(e);
+  const r = editor.crop.rect;
+  const scale = editorCanvas.width / editorCanvas.getBoundingClientRect().width;
+  const near = 24 * scale;
+  let action = null;
+  if (Math.abs(p.x - r.x) <= near && Math.abs(p.y - r.y) <= near) action = "nw";
+  else if (Math.abs(p.x - (r.x + r.w)) <= near && Math.abs(p.y - r.y) <= near) action = "ne";
+  else if (Math.abs(p.x - r.x) <= near && Math.abs(p.y - (r.y + r.h)) <= near) action = "sw";
+  else if (Math.abs(p.x - (r.x + r.w)) <= near && Math.abs(p.y - (r.y + r.h)) <= near) action = "se";
+  else if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) action = "move";
+  if (!action) return;
+
+  editor.crop.action = action;
+  editor.crop.startRect = { x: r.x, y: r.y, w: r.w, h: r.h };
+  editor.crop.startPoint = { x: p.x, y: p.y };
+}
+
+function handleCropMove(e) {
+  if (!editor.crop || !editor.crop.action) return;
+  const p = canvasPoint(e);
+  const W = editorCanvas.width;
+  const H = editorCanvas.height;
+  const s = editor.crop.startRect;
+  const sp = editor.crop.startPoint;
+  const dx = p.x - sp.x;
+  const dy = p.y - sp.y;
+  const minSize = Math.max(40, W * 0.05);
+
+  let x = s.x;
+  let y = s.y;
+  let w = s.w;
+  let h = s.h;
+  const a = editor.crop.action;
+
+  if (a === "move") {
+    x = clamp(s.x + dx, 0, W - s.w);
+    y = clamp(s.y + dy, 0, H - s.h);
+  } else {
+    if (a.indexOf("w") !== -1) { x = clamp(s.x + dx, 0, s.x + s.w - minSize); w = s.x + s.w - x; }
+    if (a.indexOf("e") !== -1) { w = clamp(s.w + dx, minSize, W - s.x); }
+    if (a.indexOf("n") !== -1) { y = clamp(s.y + dy, 0, s.y + s.h - minSize); h = s.y + s.h - y; }
+    if (a.indexOf("s") !== -1) { h = clamp(s.h + dy, minSize, H - s.y); }
+  }
+
+  editor.crop.rect = { x: x, y: y, w: w, h: h };
+  renderCrop();
+}
+
+function applyCrop() {
+  const r = editor.crop.rect;
+  const W = editorCanvas.width;
+  const H = editorCanvas.height;
+  const iw = editor.image.naturalWidth;
+  const ih = editor.image.naturalHeight;
+
+  const sx = (r.x / W) * iw;
+  const sy = (r.y / H) * ih;
+  const sw = (r.w / W) * iw;
+  const sh = (r.h / H) * ih;
+
+  const cap = Math.min(1, MAX_DIM / Math.max(sw, sh));
+  const out = document.createElement("canvas");
+  out.width = Math.max(1, Math.round(sw * cap));
+  out.height = Math.max(1, Math.round(sh * cap));
+  out.getContext("2d").drawImage(editor.image, sx, sy, sw, sh, 0, 0, out.width, out.height);
+
+  const dataURL = out.toDataURL("image/png");
+  const img = new Image();
+  img.onload = () => {
+    editor.image = img;
+    editor.imgVersion++;
+    editor.srcW = out.width;
+    editor.srcH = out.height;
+    editor.format = "original";
+    editor.fit = "stretch";
+    editor.mode = null;
+    editor.crop = null;
+    applyFormat();
+    syncFormatUI();
+    syncEditorUI();
+  };
+  img.src = dataURL;
+}
+
+$("btn-crop-apply").addEventListener("click", applyCrop);
+$("btn-crop-cancel").addEventListener("click", () => {
+  editor.mode = null;
+  editor.crop = null;
+  applyFormat();
   syncEditorUI();
 });
 
@@ -533,6 +736,7 @@ function lockVerticalSwipe(lock) {
 }
 
 editorCanvas.addEventListener("pointerdown", (e) => {
+  if (editor.mode === "crop") { handleCropDown(e); return; }
   if (!editor.image) return;
   lockVerticalSwipe(true);
   editorCanvas.setPointerCapture(e.pointerId);
@@ -551,6 +755,7 @@ editorCanvas.addEventListener("pointerdown", (e) => {
 });
 
 editorCanvas.addEventListener("pointermove", (e) => {
+  if (editor.mode === "crop") { handleCropMove(e); return; }
   if (!editor.dragging || editor.selectedId == null) return;
   const t = editor.texts.find((x) => x.id === editor.selectedId);
   if (!t) return;
@@ -565,13 +770,16 @@ editorCanvas.addEventListener("pointermove", (e) => {
 function endDrag() {
   editor.dragging = false;
   editor.dragStart = null;
+  if (editor.crop) editor.crop.action = null;
   lockVerticalSwipe(false);
 }
 editorCanvas.addEventListener("pointerup", endDrag);
 editorCanvas.addEventListener("pointercancel", endDrag);
 
 editorCanvas.addEventListener("touchmove", (e) => {
-  if (editor.dragging) e.preventDefault();
+  if (editor.dragging || (editor.mode === "crop" && editor.crop && editor.crop.action)) {
+    e.preventDefault();
+  }
 }, { passive: false });
 
 // ---------- Сохранение / копирование ----------
@@ -662,7 +870,7 @@ async function saveAction(dataURL, filename) {
     return;
   }
 
-  // Десктоп: копируем в буфер обмена (не открываем AirDrop/Mail/Notes)
+  // Десктоп: копируем в буфер, без системного шит-листа
   if (await copyImage(dataURL)) return;
   if (downloadBlob(dataURL, filename)) { toast("Скачивание файла"); return; }
   toast("Не удалось сохранить");
@@ -677,7 +885,7 @@ function setSaveLabels() {
 }
 
 $("btn-editor-save").addEventListener("click", async () => {
-  if (!editor.image) return;
+  if (!editor.image || editor.mode === "crop") return;
   await saveAction(editorCanvas.toDataURL("image/png"), "meme.png");
 });
 
