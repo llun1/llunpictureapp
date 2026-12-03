@@ -5,7 +5,7 @@
   <meta name="viewport"
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#ffd6ef" />
-  <title>ЛлуньСердечкоКартинки</title>
+  <title>ллуньСЕРДЕЧКО картинки</title>
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 
@@ -17,25 +17,19 @@
 </head>
 <body class="dark">
 
-  <!-- ======================= ГЛАВНЫЙ ЭКРАН ======================= -->
+  <!-- ======================= ПРИВЕТСТВИЕ ======================= -->
   <div id="screen-home" class="screen active">
     <div class="home-inner">
-      <div class="wordmark">ЛлуньСердечкоКартинки</div>
-      <p class="tagline">Редактор картинок и демотиваторов</p>
-
-      <button class="list-btn" id="btn-go-editor">
-        <span class="list-title">Создать картинку</span>
-        <span class="list-desc">Фото, коррекция, текст</span>
-      </button>
-
-      <button class="list-btn" id="btn-go-demo">
-        <span class="list-title">Создать демотиватор</span>
-        <span class="list-desc">Рамка, заголовок и слои текста</span>
-      </button>
+      <p class="welcome">
+        привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
+        приложка чтобы шрифт импакт накладывать и еще приколы делать
+      </p>
+      <button class="btn primary start-btn" id="btn-start">Сделать картинку</button>
     </div>
+    <div id="hearts" class="hearts"></div>
   </div>
 
-  <!-- ======================= РЕДАКТОР МЕМА ======================= -->
+  <!-- ======================= РЕДАКТОР ======================= -->
   <div id="screen-editor" class="screen">
     <div class="topbar">
       <button class="text-btn" data-nav="home">Назад</button>
@@ -66,6 +60,7 @@
         </div>
         <div class="row">
           <button class="btn" id="btn-editor-effects">Эффекты</button>
+          <button class="btn" id="btn-editor-demo">Демотиватор</button>
         </div>
       </div>
 
@@ -124,16 +119,21 @@
           <label>Зашакалить</label>
           <input type="range" id="fx-jpeg" min="0" max="100" step="1" value="0" />
         </div>
-        <div class="slider-row">
-          <label>Dithering</label>
-          <input type="range" id="fx-dither" min="0" max="100" step="1" value="0" />
-        </div>
         <div class="row">
           <button class="btn" id="btn-fx-negative">Негатив</button>
           <button class="btn" id="btn-fx-reset">Сбросить</button>
         </div>
         <div class="row">
           <button class="btn primary" id="btn-fx-done">Готово</button>
+        </div>
+      </div>
+
+      <div class="stack hidden" id="editor-demo">
+        <div id="demo-layers"></div>
+        <button class="btn" id="btn-demo-add-layer">Добавить слой</button>
+        <div class="row">
+          <button class="btn" id="btn-demo-off">Выключить</button>
+          <button class="btn primary" id="btn-demo-done">Готово</button>
         </div>
       </div>
 
@@ -167,11 +167,13 @@
             <input type="range" id="editor-size" min="0" max="12" step="1" value="6" />
             <div class="ticks" id="size-ticks"></div>
           </div>
-          <span class="range-val" id="size-val">16</span>
         </div>
         <div class="slider-row">
           <label>Обводка</label>
-          <input type="range" id="editor-stroke" min="0" max="20" step="1" />
+          <div class="range-wrap">
+            <input type="range" id="editor-stroke" min="0" max="10" step="1" value="6" />
+            <div class="ticks" id="stroke-ticks"></div>
+          </div>
         </div>
         <div class="row">
           <button class="btn" id="btn-editor-text-back">Назад</button>
@@ -188,63 +190,7 @@
     </div>
   </div>
 
-  <!-- ======================= ДЕМОТИВАТОР ======================= -->
-  <div id="screen-demo" class="screen">
-    <div class="topbar">
-      <button class="text-btn" data-nav="home">Назад</button>
-      <div class="topbar-title">Демотиватор</div>
-      <div class="text-btn spacer"></div>
-    </div>
-
-    <div class="steps">
-      <span class="step" data-step="image">Фото</span>
-      <span class="step" data-step="text">Текст</span>
-      <span class="step" data-step="result">Результат</span>
-    </div>
-
-    <div class="demo-step active" id="demo-step-image">
-      <div class="canvas-scroll">
-        <div class="empty-state">
-          <p>Фото не выбрано</p>
-        </div>
-      </div>
-      <div class="panel">
-        <label class="btn primary" for="file-demo">Выбрать фото</label>
-      </div>
-    </div>
-
-    <div class="demo-step" id="demo-step-text">
-      <div class="demo-preview-box">
-        <canvas id="demo-canvas"></canvas>
-      </div>
-      <div class="panel panel-scroll">
-        <div id="demo-layers"></div>
-        <button class="btn" id="btn-demo-add-layer">Добавить слой</button>
-        <div class="row">
-          <button class="btn" data-nav-step="image">Назад</button>
-          <button class="btn primary" data-nav-step="result">Готово</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="demo-step" id="demo-step-result">
-      <div class="demo-preview-box">
-        <canvas id="demo-canvas-2"></canvas>
-      </div>
-      <div class="panel">
-        <div class="row">
-          <button class="btn" id="btn-demo-add-layer-result">Добавить слой</button>
-          <button class="btn" data-nav-step="text">Изменить</button>
-        </div>
-        <div class="row">
-          <button class="btn primary" id="btn-demo-save">Сохранить</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <input type="file" id="file-editor" class="file-input" accept="image/*" />
-  <input type="file" id="file-demo" class="file-input" accept="image/*" />
 
   <div id="kbd-dim" class="kbd-dim"></div>
   <button id="kbd-close" class="kbd-close hidden" type="button">Готово</button>

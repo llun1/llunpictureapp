@@ -420,3 +420,64 @@ label.btn { cursor: pointer; }
   line-height: 1.05;
   word-break: break-word;
 }
+
+/* ---------- Приветствие и сердечки ---------- */
+.welcome {
+  font-size: 16px;
+  line-height: 1.55;
+  color: #000;
+  margin: 0 0 22px;
+}
+.welcome-name {
+  color: var(--accent);
+  font-weight: bold;
+}
+.start-btn {
+  min-height: 52px;
+  font-size: 16px;
+}
+
+.hearts {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 60;
+}
+.heart {
+  position: absolute;
+  bottom: 8%;
+  color: var(--accent);
+  animation-name: heartUp;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+@keyframes heartUp {
+  0% { transform: translateY(0) scale(0.7); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateY(-70vh) scale(1.25); opacity: 0; }
+}
+
+/* ---------- Ступенчатые ползунки со шкалой ---------- */
+.range-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.range-wrap input[type="range"] {
+  width: 100%;
+}
+.ticks {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 8px;
+  height: 8px;
+}
+.ticks span {
+  width: 1px;
+  height: 8px;
+  background: #000;
+  opacity: 0.55;
+}
