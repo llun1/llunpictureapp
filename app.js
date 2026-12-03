@@ -405,7 +405,12 @@ function renderEditor() {
   editorCtx.clearRect(0, 0, W, H);
 
   drawBaseImage(editorCtx, W, H);
-  editor.texts.forEach((t) => renderText(editorCtx, t, W, H));
+  const sx = W / (editor.srcW || W);
+  const sy = H / (editor.srcH || H);
+  editorCtx.save();
+  editorCtx.scale(sx, sy);
+  editor.texts.forEach((t) => renderText(editorCtx, t, editor.srcW, editor.srcH));
+  editorCtx.restore();
 
   // Эффекты накладываются поверх картинки и текста.
   // Во время ввода/перетаскивания пропускаем тяжёлую обработку ради плавности.
@@ -415,14 +420,20 @@ function renderEditor() {
   if (editor.selectedId != null) {
     const sel = editor.texts.find((t) => t.id === editor.selectedId);
     if (sel) {
-      const m = textMetrics(editorCtx, sel, W, H);
-      const pad = sel.fontSize * H * 0.1 + 6;
+      const m = textMetrics(editorCtx, sel, editor.srcW, editor.srcH);
+      const sxx = W / editor.srcW;
+      const syy = H / editor.srcH;
+      const cx = m.cx * sxx;
+      const cy = m.cy * syy;
+      const bw = m.w * sxx;
+      const bh = m.h * syy;
+      const pad = sel.fontSize * editor.srcH * syy * 0.1 + 6;
       editorCtx.save();
       editorCtx.strokeStyle = "#ffffff";
       editorCtx.globalAlpha = 0.8;
       editorCtx.lineWidth = 2;
       editorCtx.setLineDash([7, 5]);
-      editorCtx.strokeRect(m.cx - m.w / 2 - pad, m.cy - m.h / 2 - pad, m.w + pad * 2, m.h + pad * 2);
+      editorCtx.strokeRect(cx - bw / 2 - pad, cy - bh / 2 - pad, bw + pad * 2, bh + pad * 2);
       editorCtx.restore();
     }
   }
@@ -567,8 +578,8 @@ $("file-editor").addEventListener("change", (e) => {
 
 // ---------- Текстовые слои ----------
 function computeDefaultSize(fontKey) {
-  const W = editorCanvas.width || 800;
-  const H = editorCanvas.height || 800;
+  const W = editor.srcW || 800;
+  const H = editor.srcH || 800;
   const f = FONTS[fontKey] || FONTS.impact;
   const probe = 100;
   editorCtx.save();
@@ -613,8 +624,6 @@ $("btn-editor-edit-text").addEventListener("click", () => {
     editor.lastFont = t.font;
   }
   selectText(t.id);
-  $("editor-text-input").focus();
-  $("editor-text-input").select();
 });
 
 $("btn-editor-add-text").addEventListener("click", () => {
@@ -956,8 +965,8 @@ function canvasPoint(e) {
 }
 
 function hitTest(px, py) {
-  const W = editorCanvas.width;
-  const H = editorCanvas.height;
+  const W = editor.srcW;
+  const H = editor.srcH;
   for (let i = editor.texts.length - 1; i >= 0; i--) {
     const t = editor.texts[i];
     const m = textMetrics(editorCtx, t, W, H);
@@ -986,11 +995,13 @@ editorCanvas.addEventListener("pointerdown", (e) => {
   lockVerticalSwipe(true);
   editorCanvas.setPointerCapture(e.pointerId);
   const p = canvasPoint(e);
-  const hit = hitTest(p.x, p.y);
+  const sx = editorCanvas.width / editor.srcW;
+  const sy = editorCanvas.height / editor.srcH;
+  const hit = hitTest(p.x / sx, p.y / sy);
   if (hit) {
     selectText(hit.id);
     editor.dragging = true;
-    editor.dragStart = { px: p.x, py: p.y, tx: hit.x, ty: hit.y };
+    editor.dragStart = { px: p.x / sx, py: p.y / sy, tx: hit.x, ty: hit.y };
   }
 });
 
@@ -1000,10 +1011,10 @@ editorCanvas.addEventListener("pointermove", (e) => {
   const t = editor.texts.find((x) => x.id === editor.selectedId);
   if (!t) return;
   const p = canvasPoint(e);
-  const W = editorCanvas.width;
-  const H = editorCanvas.height;
-  t.x = clamp(editor.dragStart.tx + (p.x - editor.dragStart.px) / W, 0, 1);
-  t.y = clamp(editor.dragStart.ty + (p.y - editor.dragStart.py) / H, 0, 1);
+  const sx = editorCanvas.width / editor.srcW;
+  const sy = editorCanvas.height / editor.srcH;
+  t.x = clamp(editor.dragStart.tx + (p.x / sx - editor.dragStart.px) / editor.srcW, 0, 1);
+  t.y = clamp(editor.dragStart.ty + (p.y / sy - editor.dragStart.py) / editor.srcH, 0, 1);
   renderEditor();
 });
 
