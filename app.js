@@ -10,8 +10,8 @@ if (tg) {
   try {
     tg.ready();
     tg.expand();
-    if (tg.setHeaderColor) tg.setHeaderColor("#2a0d1d");
-    if (tg.setBackgroundColor) tg.setBackgroundColor("#2a0d1d");
+    if (tg.setHeaderColor) tg.setHeaderColor("#ffd6ef");
+    if (tg.setBackgroundColor) tg.setBackgroundColor("#ffd6ef");
   } catch (e) { /* ignore */ }
 }
 
@@ -551,6 +551,7 @@ textInputEl.addEventListener("blur", () => {
 });
 kbdClose.addEventListener("click", (e) => {
   e.preventDefault();
+  e.stopPropagation();
   textInputEl.blur();
 });
 if (window.visualViewport) {
@@ -563,6 +564,9 @@ if (window.visualViewport) {
 
 // Тап в любом месте вне поля ввода закрывает клавиатуру
 document.addEventListener("pointerdown", (e) => {
+  // Не трогаем кнопку «Готово»: иначе blur закроет клавиатуру ещё до клика,
+  // раскладка сместится и клик попадёт в кнопку под ней.
+  if (e.target === kbdClose || kbdClose.contains(e.target)) return;
   if (document.activeElement === textInputEl && e.target !== textInputEl) {
     textInputEl.blur();
   }
