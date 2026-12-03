@@ -998,6 +998,9 @@ editorCanvas.addEventListener("pointerdown", (e) => {
   const hit = hitTest(p.x / sx, p.y / sy);
   if (hit) {
     selectText(hit.id, false);
+    if (editor.mode === "text" && document.activeElement !== textInputEl) {
+      textInputEl.focus({ preventScroll: true });
+    }
     editor.dragging = true;
     editor.dragStart = { px: p.x / sx, py: p.y / sy, tx: hit.x, ty: hit.y };
   }
@@ -1074,13 +1077,7 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener("scroll", reposition);
 }
 
-document.addEventListener("pointerdown", (e) => {
-  if (e.target === kbdClose || (kbdClose && kbdClose.contains(e.target))) return;
-  if (e.target && e.target.closest && e.target.closest("#text-toolbar")) return;
-  if (document.activeElement === textInputEl && e.target !== textInputEl) {
-    textInputEl.blur();
-  }
-}, true);
+
 
 // ---------- Сохранение ----------
 let toastTimer = null;
@@ -1145,7 +1142,6 @@ async function copyImage(dataURL) {
     if (!navigator.clipboard || typeof ClipboardItem === "undefined") return false;
     const blob = dataURLtoBlob(dataURL);
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-    toast("Скопировано");
     return true;
   } catch (e) {
     return false;
@@ -1156,23 +1152,20 @@ async function saveAction(dataURL, filename) {
   if (isIOS) {
     const file = dataURLtoFile(dataURL, filename);
     const r = await tryShareFile(file);
-    if (r === "ok" || r === "cancelled") { toast("Готово"); return; }
-    if (downloadBlob(dataURL, filename)) { toast("Скачивание файла"); return; }
-    toast("Не удалось сохранить");
+    if (r === "ok" || r === "cancelled") return;
+    downloadBlob(dataURL, filename);
     return;
   }
 
   if (isAndroid) {
-    if (downloadBlob(dataURL, filename)) { toast("Скачивание файла"); return; }
+    if (downloadBlob(dataURL, filename)) return;
     const file = dataURLtoFile(dataURL, filename);
-    const r = await tryShareFile(file);
-    toast(r === "ok" || r === "cancelled" ? "Готово" : "Не удалось");
+    await tryShareFile(file);
     return;
   }
 
   if (await copyImage(dataURL)) return;
-  if (downloadBlob(dataURL, filename)) { toast("Скачивание файла"); return; }
-  toast("Не удалось сохранить");
+  downloadBlob(dataURL, filename);
 }
 
 function celebrateHearts() {
