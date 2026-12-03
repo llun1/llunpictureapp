@@ -408,12 +408,6 @@ label.btn { cursor: pointer; }
 }
 .kbd-dim.show { opacity: 1; }
 
-/* Поле ввода остаётся читаемым над затемнением */
-#editor-text-input {
-  position: relative;
-  z-index: 115;
-}
-
 /* Длинное название приложения */
 .wordmark {
   font-size: clamp(18px, 7vw, 27px);
@@ -482,14 +476,39 @@ label.btn { cursor: pointer; }
   opacity: 0.55;
 }
 
-/* ---------- Поле ввода текста закреплено сверху ---------- */
-.text-dock {
-  flex-shrink: 0;
+/* ---------- Плавающая панель текста над клавиатурой ---------- */
+.text-toolbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 130;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   padding: 8px;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   background: var(--panel);
-  border-bottom: 2px solid #000000;
+  border-top: 2px solid #000000;
+  transition: transform 0.22s ease;
 }
-.text-dock .text-input { min-height: 48px; }
+.hidden-input {
+  position: fixed;
+  left: 50%;
+  bottom: 10px;
+  width: 2px;
+  height: 2px;
+  opacity: 0.01;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+  resize: none;
+  z-index: -1;
+}
 
 /* ---------- Кнопка выбора фото с орбитой сердечек ---------- */
 .orbit-wrap {
@@ -539,5 +558,3 @@ label.btn { cursor: pointer; }
 /* Панель двигается трансформом при клавиатуре — без рефлоу */
 #editor-panel { will-change: transform; }
 
-/* Поле ввода остаётся ярким над затемнением */
-#editor-text-input { position: relative; z-index: 115; }

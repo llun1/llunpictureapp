@@ -35,11 +35,6 @@
       <div class="topbar-title" id="topbar-decor"></div>
     </div>
 
-    <div class="text-dock hidden" id="text-dock">
-      <textarea id="editor-text-input" class="text-input" rows="2"
-                placeholder="Текст" maxlength="300"></textarea>
-    </div>
-
     <div class="canvas-scroll">
       <canvas id="editor-canvas" class="hidden"></canvas>
       <div class="empty-state" id="editor-empty">
@@ -150,55 +145,51 @@
         </div>
       </div>
 
-      <div class="stack hidden" id="editor-selected">
-        <div class="text-extra stack">
-          <div class="slider-row">
-            <label>Шрифт</label>
-            <select id="editor-font" class="text-input select">
-              <option value="impact">Impact</option>
-              <option value="arial">Arial</option>
-              <option value="comic">Comic</option>
-              <option value="bebas">Bebas</option>
-              <option value="oswald">Oswald</option>
-              <option value="roboto">Roboto Cond</option>
-              <option value="montserrat">Montserrat</option>
-              <option value="lobster">Lobster</option>
-            </select>
-          </div>
-          <div class="slider-row">
-            <label>Размер</label>
-            <div class="range-wrap">
-              <input type="range" id="editor-size" min="0" max="12" step="1" value="6" />
-              <div class="ticks" id="size-ticks"></div>
-            </div>
-          </div>
-          <div class="slider-row">
-            <label>Обводка</label>
-            <div class="range-wrap">
-              <input type="range" id="editor-stroke" min="0" max="10" step="1" value="6" />
-              <div class="ticks" id="stroke-ticks"></div>
-            </div>
-          </div>
-          <div class="row">
-            <button class="btn" id="btn-editor-delete">Удалить</button>
-            <button class="btn" id="btn-editor-add-text">Добавить</button>
-          </div>
-          <div class="row">
-            <button class="btn primary" id="btn-editor-text-back">Готово</button>
-          </div>
-        </div>
-      </div>
-
       <div class="row hidden" id="editor-row-save">
         <button class="btn primary" id="btn-editor-save">Сохранить</button>
       </div>
-
     </div>
   </div>
 
-  <input type="file" id="file-editor" class="file-input" accept="image/*" />
+  <!-- Плавающая панель текста над клавиатурой -->
+  <div class="text-toolbar hidden" id="text-toolbar">
+    <div class="row">
+      <select id="editor-font" class="text-input select">
+        <option value="impact">Impact</option>
+        <option value="arial">Arial</option>
+        <option value="comic">Comic</option>
+        <option value="bebas">Bebas</option>
+        <option value="oswald">Oswald</option>
+        <option value="roboto">Roboto Cond</option>
+        <option value="montserrat">Montserrat</option>
+        <option value="lobster">Lobster</option>
+      </select>
+      <button class="btn primary" id="btn-editor-text-back">Готово</button>
+    </div>
+    <div class="slider-row">
+      <label>Размер</label>
+      <div class="range-wrap">
+        <input type="range" id="editor-size" min="0" max="12" step="1" value="6" />
+        <div class="ticks" id="size-ticks"></div>
+      </div>
+    </div>
+    <div class="slider-row">
+      <label>Обводка</label>
+      <div class="range-wrap">
+        <input type="range" id="editor-stroke" min="0" max="10" step="1" value="6" />
+        <div class="ticks" id="stroke-ticks"></div>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn" id="btn-editor-type">Ввод</button>
+      <button class="btn" id="btn-editor-delete">Удалить</button>
+      <button class="btn" id="btn-editor-add-text">Добавить</button>
+    </div>
+  </div>
 
-  <button id="kbd-close" class="kbd-close hidden" type="button">Готово</button>
+  <textarea id="editor-text-input" class="hidden-input" maxlength="300"></textarea>
+
+  <input type="file" id="file-editor" class="file-input" accept="image/*" />
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 

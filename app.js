@@ -482,17 +482,17 @@ function toggle(id, show) {
 function syncEditorUI() {
   const has = !!editor.image;
   const m = editor.mode;
-  toggle("editor-panel", has);
+  toggle("editor-panel", has && m !== "text");
   toggle("editor-main", has && !m);
   toggle("editor-adjust", has && m === "adjust");
   toggle("editor-format", has && m === "format");
   toggle("editor-effects", has && m === "effects");
   toggle("editor-crop", has && m === "crop");
-  toggle("text-dock", has && m === "text");
-  toggle("editor-selected", has && m === "text");
+  toggle("text-toolbar", has && m === "text");
   toggle("editor-row-save", has && !m);
   $("editor-empty").classList.toggle("hidden", has);
   editorCanvas.classList.toggle("hidden", !has);
+  syncTextToolbar();
 }
 
 function syncAdjustUI() {
@@ -604,7 +604,7 @@ function createText(text) {
   return t;
 }
 
-function selectText(id) {
+function selectText(id, focusInput) {
   editor.selectedId = id;
   editor.mode = "text";
   const t = editor.texts.find((x) => x.id === id);
@@ -619,6 +619,7 @@ function selectText(id) {
   }
   syncEditorUI();
   renderEditor();
+  if (focusInput) textInputEl.focus();
 }
 
 $("btn-editor-edit-text").addEventListener("click", () => {
@@ -629,7 +630,12 @@ $("btn-editor-edit-text").addEventListener("click", () => {
     editor.lastFontSize = t.fontSize;
     editor.lastFont = t.font;
   }
-  selectText(t.id);
+  selectText(t.id, true);
+});
+
+$("btn-editor-type").addEventListener("click", () => {
+  textInputEl.focus();
+  syncTextToolbar();
 });
 
 $("btn-editor-add-text").addEventListener("click", () => {
@@ -637,7 +643,7 @@ $("btn-editor-add-text").addEventListener("click", () => {
   editor.texts.push(t);
   editor.lastFontSize = t.fontSize;
   editor.lastFont = t.font;
-  selectText(t.id);
+  selectText(t.id, true);
 });
 
 $("editor-text-input").addEventListener("input", (e) => {
@@ -1005,7 +1011,7 @@ editorCanvas.addEventListener("pointerdown", (e) => {
   const sy = editorCanvas.height / editor.srcH;
   const hit = hitTest(p.x / sx, p.y / sy);
   if (hit) {
-    selectText(hit.id);
+    selectText(hit.id, false);
     editor.dragging = true;
     editor.dragStart = { px: p.x / sx, py: p.y / sy, tx: hit.x, ty: hit.y };
   }
@@ -1039,49 +1045,39 @@ editorCanvas.addEventListener("touchmove", (e) => {
   }
 }, { passive: false });
 
-// ---------- Клавиатура ----------
+// ---------- Клавиатура и плавающая панель текста ----------
 const textInputEl = $("editor-text-input");
-const kbdClose = $("kbd-close");
 
-function positionKbdClose() {
+function syncTextToolbar() {
+  const bar = $("text-toolbar");
+  if (!bar) return;
   const vv = window.visualViewport;
-  if (!vv) {
-    kbdClose.style.top = "";
-    kbdClose.style.bottom = "10px";
-    return;
+  let kb = 0;
+  if (vv) kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+  if (!bar.classList.contains("hidden") && kb > 0) {
+    bar.style.transform = "translateY(-" + Math.round(kb) + "px)";
+  } else {
+    bar.style.transform = "";
   }
-  const h = 38;
-  const top = vv.offsetTop + vv.height - h - 10;
-  const maxTop = (window.innerHeight || vv.height) - h - 10;
-  kbdClose.style.top = Math.max(10, Math.min(Math.round(top), maxTop)) + "px";
-  kbdClose.style.bottom = "auto";
 }
 
 textInputEl.addEventListener("focus", () => {
-  kbdClose.classList.remove("hidden");
-  positionKbdClose();
-  setTimeout(positionKbdClose, 250);
-  setTimeout(positionKbdClose, 500);
+  syncTextToolbar();
+  setTimeout(syncTextToolbar, 250);
+  setTimeout(syncTextToolbar, 500);
 });
 textInputEl.addEventListener("blur", () => {
-  kbdClose.classList.add("hidden");
+  syncTextToolbar();
   renderEditor();
 });
-kbdClose.addEventListener("click", (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  textInputEl.blur();
-});
+window.addEventListener("resize", syncTextToolbar);
 if (window.visualViewport) {
-  const reposition = () => {
-    if (document.activeElement === textInputEl) positionKbdClose();
-  };
-  window.visualViewport.addEventListener("resize", reposition);
-  window.visualViewport.addEventListener("scroll", reposition);
+  window.visualViewport.addEventListener("resize", syncTextToolbar);
+  window.visualViewport.addEventListener("scroll", syncTextToolbar);
 }
 
 document.addEventListener("pointerdown", (e) => {
-  if (e.target === kbdClose || kbdClose.contains(e.target)) return;
+  if (e.target && e.target.closest && e.target.closest("#text-toolbar")) return;
   if (document.activeElement === textInputEl && e.target !== textInputEl) {
     textInputEl.blur();
   }
