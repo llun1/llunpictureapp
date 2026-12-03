@@ -77,20 +77,30 @@ const screens = {
 const editorCanvas = $("editor-canvas");
 const editorCtx = editorCanvas.getContext("2d");
 
-// Высота приложения = видимая область (чтобы клавиатура не сжимала холст в ноль)
-let appHFrame = 0;
-function syncAppHeight() {
-  if (appHFrame) return;
-  appHFrame = requestAnimationFrame(() => {
-    appHFrame = 0;
+// Клавиатура: не меняем высоту раскладки (это давало рывки),
+// а поднимаем панель трансформом — без перерасчёта layout.
+let kbFrame = 0;
+function syncKeyboardOffset() {
+  if (kbFrame) return;
+  kbFrame = requestAnimationFrame(() => {
+    kbFrame = 0;
+    const panel = $("editor-panel");
+    if (!panel) return;
     const vv = window.visualViewport;
-    const h = vv ? vv.height : window.innerHeight;
-    document.documentElement.style.setProperty("--app-h", h + "px");
+    let kb = 0;
+    if (vv) kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    if (document.body.classList.contains("kb-open") && kb > 0) {
+      panel.style.transform = "translateY(-" + Math.round(kb) + "px)";
+    } else {
+      panel.style.transform = "";
+    }
   });
 }
-window.addEventListener("resize", syncAppHeight);
-if (window.visualViewport) window.visualViewport.addEventListener("resize", syncAppHeight);
-syncAppHeight();
+window.addEventListener("resize", syncKeyboardOffset);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", syncKeyboardOffset);
+  window.visualViewport.addEventListener("scroll", syncKeyboardOffset);
+}
 
 // ---------- Состояние ----------
 const editor = {
@@ -156,15 +166,15 @@ function playHearts() {
 const DECOR = [
   "かわいい", "ねこ", "ハート", "さくら", "ラブ", "ちび", "ゆめ", "ほし",
   "すごい", "だいすき", "きらきら", "にゃー", "モエ", "ぴえん", "わくわく",
-  ":3", "uwu", "owo", ">_<", "^_^", "x3",
-  "(´｡• ᵕ •｡`)", "(っ˘ω˘ς)", "(๑˃ᴗ˂)ﻭ", "(˶ᵔ ᵕ ᵔ˶)",
-  "♥", "♡", "✧", "☆", "❀", "🌸", "💕", "💖", "🐱"
+  ":3", "uwu", "owo", ">_<", "^_^", "x3", ";3", "=^.^=",
+  "(´｡• ᵕ •｡`)", "(っ˘ω˘ς)", "(๑˃ᴗ˂)ﻭ", "(˶ᵔ ᵕ ᵔ˶)", "(=^･ω･^=)",
+  "♥", "♡", "✧", "☆", "❀", "✿", "♬", "☾"
 ];
 
 function randomizeTopbar() {
   const el = $("topbar-decor");
   if (!el) return;
-  const n = 4 + Math.floor(Math.random() * 4);
+  const n = 6 + Math.floor(Math.random() * 4);
   const parts = [];
   for (let i = 0; i < n; i++) {
     parts.push(DECOR[Math.floor(Math.random() * DECOR.length)]);
@@ -1078,13 +1088,15 @@ textInputEl.addEventListener("focus", () => {
   kbdClose.classList.remove("hidden");
   kbdDim.classList.add("show");
   positionKbdClose();
-  setTimeout(positionKbdClose, 250);
-  setTimeout(positionKbdClose, 500);
+  syncKeyboardOffset();
+  setTimeout(function(){ positionKbdClose(); syncKeyboardOffset(); }, 250);
+  setTimeout(function(){ positionKbdClose(); syncKeyboardOffset(); }, 500);
 });
 textInputEl.addEventListener("blur", () => {
   document.body.classList.remove("kb-open");
   kbdClose.classList.add("hidden");
   kbdDim.classList.remove("show");
+  syncKeyboardOffset();
   renderEditor();
 });
 kbdClose.addEventListener("click", (e) => {

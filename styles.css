@@ -27,7 +27,7 @@ html, body {
   width: 100%;
   height: 100%;
   color: var(--text);
-  font-family: Verdana, Geneva, Arial, Helvetica, sans-serif;
+  font-family: Tahoma, "MS Sans Serif", Verdana, Geneva, Arial, sans-serif;
   font-size: 13px;
   -webkit-text-size-adjust: 100%;
 }
@@ -37,7 +37,7 @@ html { height: 100%; overflow: hidden; }
 body {
   display: flex;
   flex-direction: column;
-  height: var(--app-h, 100%);
+  height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
   --safe-top: env(safe-area-inset-top, 0px);
@@ -528,11 +528,17 @@ body.kb-open #editor-text-input { min-height: 84px; }
 
 /* ---------- Случайное каваий-украшение в чёрной полосе ---------- */
 .topbar-title {
-  font-family: Verdana, Arial, sans-serif;
-  font-size: 12px;
+  font-family: "Courier New", Courier, "Times New Roman", monospace;
+  font-size: 13px;
   font-weight: normal;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   letter-spacing: 0;
 }
+
+/* Панель двигается трансформом при клавиатуре — без рефлоу */
+#editor-panel { will-change: transform; }
+
+/* Поле ввода остаётся ярким над затемнением */
+#editor-text-input { position: relative; z-index: 115; }
