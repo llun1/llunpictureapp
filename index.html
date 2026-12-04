@@ -200,6 +200,15 @@
 
   <input type="file" id="file-editor" class="file-input" accept="image/*" />
 
+  <div class="paste-sheet hidden" id="paste-sheet">
+    <textarea id="paste-area" class="text-input" rows="3"
+              placeholder="Нажмите и удерживайте поле → Вставить"></textarea>
+    <div class="row">
+      <button class="btn" id="paste-cancel">Отмена</button>
+      <button class="btn primary" id="paste-apply">Вставить</button>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="app.js"></script>

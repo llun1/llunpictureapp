@@ -123,6 +123,8 @@ document.querySelectorAll("[data-nav]").forEach((btn) => {
 });
 
 // ---------- Каваий-украшение верхней полосы ----------
+const BRANDS = ["llun1", "llunlane", "llunone"];
+
 const DECOR = [
   "かわいい", "ねこ", "ハート", "さくら", "ラブ", "ちび", "ゆめ", "ほし",
   "すごい", "だいすき", "きらきら", "にゃー", "モエ", "ぴえん", "わくわく",
@@ -131,21 +133,34 @@ const DECOR = [
   "♥", "♡", "✧", "☆", "❀", "✿", "♬", "☾"
 ];
 
+function makeDecorLine() {
+  const n = 16 + Math.floor(Math.random() * 8);
+  const parts = [];
+  for (let i = 0; i < n; i++) {
+    if (Math.random() < 0.12) {
+      parts.push(BRANDS[Math.floor(Math.random() * BRANDS.length)]);
+    } else {
+      parts.push(DECOR[Math.floor(Math.random() * DECOR.length)]);
+    }
+  }
+  if (!parts.some((x) => BRANDS.indexOf(x) !== -1)) {
+    parts[Math.floor(Math.random() * parts.length)] = BRANDS[Math.floor(Math.random() * BRANDS.length)];
+  }
+  return parts.join(" ");
+}
+
 function randomizeTopbar() {
   const title = $("topbar-decor");
   const track = $("decor-track");
   if (!title || !track) return;
-  const n = 16 + Math.floor(Math.random() * 8);
-  const parts = [];
-  for (let i = 0; i < n; i++) {
-    parts.push(DECOR[Math.floor(Math.random() * DECOR.length)]);
-  }
-  const line = parts.join(" ");
-  const full = [line, line, line, line].join("   ");
-  track.textContent = full;
+  const lineTop = makeDecorLine();
+  track.textContent = [lineTop, lineTop, lineTop, lineTop].join("   ");
   title.classList.add("animating");
   const bottom = $("decor-track-bottom");
-  if (bottom) bottom.textContent = full;
+  if (bottom) {
+    const lineBottom = makeDecorLine();
+    bottom.textContent = [lineBottom, lineBottom, lineBottom, lineBottom].join("   ");
+  }
 }
 
 // ---------- Текст ----------
@@ -1161,22 +1176,72 @@ function pasteFromClipboard() {
   }
 }
 
-if (kbdPaste) {
-  let lastPaste = 0;
-  const doPaste = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const now = Date.now();
-    if (now - lastPaste < 400) return;
-    lastPaste = now;
-    pasteFromClipboard();
-    if (document.activeElement !== textInputEl) {
-      textInputEl.focus({ preventScroll: true });
+function closePasteSheet() {
+  const sheet = $("paste-sheet");
+  if (sheet) sheet.classList.add("hidden");
+}
+
+function applyPasteSheet() {
+  const area = $("paste-area");
+  if (area && area.value) insertClipboard(area.value);
+  closePasteSheet();
+  textInputEl.focus({ preventScroll: true });
+}
+
+function openPasteSheet() {
+  const sheet = $("paste-sheet");
+  const area = $("paste-area");
+  if (!sheet || !area) return;
+  sheet.classList.remove("hidden");
+  area.value = "";
+
+  const apply = (text) => {
+    const value = normalizeClipboard(text);
+    if (value) {
+      area.value = value;
+      applyPasteSheet();
     }
   };
-  kbdPaste.addEventListener("pointerdown", doPaste);
-  kbdPaste.addEventListener("touchstart", doPaste, { passive: false });
+
+  if (tg && typeof tg.readTextFromClipboard === "function") {
+    let answered = false;
+    try {
+      tg.readTextFromClipboard((data) => {
+        answered = true;
+        apply(data);
+      });
+    } catch (e) {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        navigator.clipboard.readText().then(apply).catch(() => {});
+      }
+    }
+    setTimeout(() => {
+      if (!answered && navigator.clipboard && navigator.clipboard.readText) {
+        navigator.clipboard.readText().then(apply).catch(() => {});
+      }
+    }, 600);
+  } else if (navigator.clipboard && navigator.clipboard.readText) {
+    navigator.clipboard.readText().then(apply).catch(() => {});
+  }
+
+  area.focus();
 }
+
+if (kbdPaste) {
+  kbdPaste.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openPasteSheet();
+  });
+}
+
+const pasteApply = $("paste-apply");
+if (pasteApply) pasteApply.addEventListener("click", applyPasteSheet);
+const pasteCancel = $("paste-cancel");
+if (pasteCancel) pasteCancel.addEventListener("click", () => {
+  closePasteSheet();
+  textInputEl.focus({ preventScroll: true });
+});
 if (window.visualViewport) {
   const reposition = () => {
     if (document.activeElement === textInputEl) positionKbdClose();
