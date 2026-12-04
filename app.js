@@ -106,11 +106,18 @@ const editor = {
   lastFont: "impact",
   lastFontSize: null,
   lastStroke: 0.12,
+  lastAlign: "center",
+  lastColor: "#ffffff",
+  lastStrokeColor: "#000000",
 };
 
 let uid = 1;
 function newText(text) {
-  return { id: uid++, text: text, x: 0.5, y: 0.5, fontSize: 0.16, stroke: 0.12, font: "impact" };
+  return {
+    id: uid++, text: text, x: 0.5, y: 0.5,
+    fontSize: 0.16, stroke: 0.12, font: "impact",
+    align: "center", color: "#ffffff", strokeColor: "#000000"
+  };
 }
 
 // ---------- Навигация ----------
@@ -178,12 +185,12 @@ function renderText(ctx, item, W, H) {
 
   ctx.save();
   ctx.font = `${f.weight} ${fontSize}px ${f.css}`;
-  ctx.textAlign = "center";
+  ctx.textAlign = item.align || "center";
   ctx.textBaseline = "top";
   ctx.lineJoin = "round";
   ctx.lineWidth = Math.max(fontSize * item.stroke, 0);
-  ctx.strokeStyle = "#000000";
-  ctx.fillStyle = "#ffffff";
+  ctx.strokeStyle = item.strokeColor || "#000000";
+  ctx.fillStyle = item.color || "#ffffff";
   lines.forEach((line, i) => {
     const y = startY + i * lineH;
     if (item.stroke > 0) ctx.strokeText(line, cx, y);
@@ -202,7 +209,12 @@ function textMetrics(ctx, item, W, H) {
   ctx.font = `${f.weight} ${fontSize}px ${f.css}`;
   lines.forEach((l) => { maxW = Math.max(maxW, ctx.measureText(l).width); });
   ctx.restore();
-  return { cx: item.x * W, cy: item.y * H, w: maxW, h: lines.length * lineH, fontSize, lineH, lines };
+  const w = maxW;
+  const h = lines.length * lineH;
+  const cy = item.y * H;
+  const align = item.align || "center";
+  const left = align === "left" ? item.x * W : (align === "right" ? item.x * W - w : item.x * W - w / 2);
+  return { cx: item.x * W, cy: cy, w: w, h: h, left: left, top: cy - h / 2, fontSize, lineH, lines };
 }
 
 function wrapText(ctx, text, maxWidth) {
@@ -436,8 +448,8 @@ function renderEditor() {
       const m = textMetrics(editorCtx, sel, editor.srcW, editor.srcH);
       const sxx = W / editor.srcW;
       const syy = H / editor.srcH;
-      const cx = m.cx * sxx;
-      const cy = m.cy * syy;
+      const bx = m.left * sxx;
+      const by = m.top * syy;
       const bw = m.w * sxx;
       const bh = m.h * syy;
       const pad = sel.fontSize * editor.srcH * syy * 0.1 + 6;
@@ -446,7 +458,7 @@ function renderEditor() {
       editorCtx.globalAlpha = 0.8;
       editorCtx.lineWidth = 2;
       editorCtx.setLineDash([7, 5]);
-      editorCtx.strokeRect(cx - bw / 2 - pad, cy - bh / 2 - pad, bw + pad * 2, bh + pad * 2);
+      editorCtx.strokeRect(bx - pad, by - pad, bw + pad * 2, bh + pad * 2);
       editorCtx.restore();
     }
   }
@@ -610,7 +622,19 @@ function createText(text) {
   t.font = editor.lastFont || "impact";
   t.fontSize = editor.lastFontSize != null ? editor.lastFontSize : computeDefaultSize(t.font);
   t.stroke = editor.lastStroke != null ? editor.lastStroke : 0.12;
+  t.align = editor.lastAlign || "center";
+  t.color = editor.lastColor || "#ffffff";
+  t.strokeColor = editor.lastStrokeColor || "#000000";
   return t;
+}
+
+function syncTextStyleUI(t) {
+  const align = t.align || "center";
+  $("btn-align-left").classList.toggle("active", align === "left");
+  $("btn-align-center").classList.toggle("active", align === "center");
+  $("btn-align-right").classList.toggle("active", align === "right");
+  $("editor-color").value = t.color || "#ffffff";
+  $("editor-stroke-color").value = t.strokeColor || "#000000";
 }
 
 function selectText(id, focusInput) {
@@ -622,9 +646,13 @@ function selectText(id, focusInput) {
     $("editor-font").value = t.font || "impact";
     syncSizeUI(t.fontSize);
     syncStrokeUI(t.stroke);
+    syncTextStyleUI(t);
     editor.lastFont = t.font || "impact";
     editor.lastFontSize = t.fontSize;
     editor.lastStroke = t.stroke;
+    editor.lastAlign = t.align || "center";
+    editor.lastColor = t.color || "#ffffff";
+    editor.lastStrokeColor = t.strokeColor || "#000000";
   }
   syncEditorUI();
   renderEditor();
@@ -666,6 +694,34 @@ $("btn-editor-add-text").addEventListener("click", () => {
 $("editor-text-input").addEventListener("input", (e) => {
   const t = editor.texts.find((x) => x.id === editor.selectedId);
   if (t) { t.text = e.target.value; scheduleRender(); }
+});
+
+function setTextAlign(a) {
+  const t = editor.texts.find((x) => x.id === editor.selectedId);
+  if (!t) return;
+  t.align = a;
+  editor.lastAlign = a;
+  syncTextStyleUI(t);
+  renderEditor();
+}
+
+$("btn-align-left").addEventListener("click", () => setTextAlign("left"));
+$("btn-align-center").addEventListener("click", () => setTextAlign("center"));
+$("btn-align-right").addEventListener("click", () => setTextAlign("right"));
+
+$("editor-color").addEventListener("input", (e) => {
+  const t = editor.texts.find((x) => x.id === editor.selectedId);
+  if (!t) return;
+  t.color = e.target.value;
+  editor.lastColor = e.target.value;
+  renderEditor();
+});
+$("editor-stroke-color").addEventListener("input", (e) => {
+  const t = editor.texts.find((x) => x.id === editor.selectedId);
+  if (!t) return;
+  t.strokeColor = e.target.value;
+  editor.lastStrokeColor = e.target.value;
+  renderEditor();
 });
 
 $("editor-font").addEventListener("change", async (e) => {
@@ -1051,8 +1107,8 @@ function hitTest(px, py) {
     const m = textMetrics(editorCtx, t, W, H);
     const pad = t.fontSize * H * 0.1 + 8;
     if (
-      px >= m.cx - m.w / 2 - pad && px <= m.cx + m.w / 2 + pad &&
-      py >= m.cy - m.h / 2 - pad && py <= m.cy + m.h / 2 + pad
+      px >= m.left - pad && px <= m.left + m.w + pad &&
+      py >= m.top - pad && py <= m.top + m.h + pad
     ) return t;
   }
   return null;
@@ -1131,6 +1187,9 @@ function positionKbdClose() {
   const top = vv.offsetTop + vv.height - h - 10;
   const maxTop = (window.innerHeight || vv.height) - h - 10;
   const safeTop = Math.max(10, Math.min(Math.round(top), maxTop)) + "px";
+  const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+  const shade = $("kbd-shade");
+  if (shade) shade.style.bottom = kb + "px";
   kbdClose.style.top = safeTop;
   kbdClose.style.bottom = "auto";
   if (kbdPaste) {
@@ -1158,55 +1217,6 @@ kbdClose.addEventListener("click", (e) => {
   e.stopPropagation();
   textInputEl.blur();
 });
-function insertClipboard(text) {
-  if (!text) return;
-  const t = editor.texts.find((x) => x.id === editor.selectedId);
-  if (!t) return;
-  if (t.text === "ТЕКСТ") t.text = "";
-  t.text += text;
-  textInputEl.value = t.text;
-  renderEditor();
-}
-
-function normalizeClipboard(data) {
-  if (!data) return "";
-  if (typeof data === "string") return data;
-  if (typeof data === "object") return data.data || data.text || "";
-  return String(data);
-}
-
-function applyClipboard(data) {
-  const text = normalizeClipboard(data);
-  if (text) insertClipboard(text);
-}
-
-function pasteFromClipboard() {
-  // iOS в Telegram: нативный метод SDK — самый надёжный
-  if (tg && typeof tg.readTextFromClipboard === "function") {
-    let answered = false;
-    try {
-      tg.readTextFromClipboard((data) => {
-        answered = true;
-        applyClipboard(data);
-      });
-    } catch (e) {
-      if (navigator.clipboard && navigator.clipboard.readText) {
-        navigator.clipboard.readText().then(applyClipboard).catch(() => {});
-      }
-      return;
-    }
-    setTimeout(() => {
-      if (!answered && navigator.clipboard && navigator.clipboard.readText) {
-        navigator.clipboard.readText().then(applyClipboard).catch(() => {});
-      }
-    }, 700);
-    return;
-  }
-  if (navigator.clipboard && navigator.clipboard.readText) {
-    navigator.clipboard.readText().then(applyClipboard).catch(() => {});
-  }
-}
-
 function closePasteSheet() {
   const sheet = $("paste-sheet");
   if (sheet) sheet.classList.add("hidden");
@@ -1214,7 +1224,12 @@ function closePasteSheet() {
 
 function applyPasteSheet() {
   const area = $("paste-area");
-  if (area && area.value) insertClipboard(area.value);
+  const t = editor.texts.find((x) => x.id === editor.selectedId);
+  if (area && t) {
+    t.text = area.value;
+    textInputEl.value = area.value;
+    renderEditor();
+  }
   closePasteSheet();
   textInputEl.focus({ preventScroll: true });
 }
@@ -1223,39 +1238,12 @@ function openPasteSheet() {
   const sheet = $("paste-sheet");
   const area = $("paste-area");
   if (!sheet || !area) return;
+  const t = editor.texts.find((x) => x.id === editor.selectedId);
   sheet.classList.remove("hidden");
-  area.value = "";
-
-  const apply = (text) => {
-    const value = normalizeClipboard(text);
-    if (value) {
-      area.value = value;
-      applyPasteSheet();
-    }
-  };
-
-  if (tg && typeof tg.readTextFromClipboard === "function") {
-    let answered = false;
-    try {
-      tg.readTextFromClipboard((data) => {
-        answered = true;
-        apply(data);
-      });
-    } catch (e) {
-      if (navigator.clipboard && navigator.clipboard.readText) {
-        navigator.clipboard.readText().then(apply).catch(() => {});
-      }
-    }
-    setTimeout(() => {
-      if (!answered && navigator.clipboard && navigator.clipboard.readText) {
-        navigator.clipboard.readText().then(apply).catch(() => {});
-      }
-    }, 600);
-  } else if (navigator.clipboard && navigator.clipboard.readText) {
-    navigator.clipboard.readText().then(apply).catch(() => {});
-  }
-
+  area.value = t ? t.text : "";
   area.focus();
+  const len = area.value.length;
+  try { area.setSelectionRange(len, len); } catch (e) { /* ignore */ }
 }
 
 if (kbdPaste) {

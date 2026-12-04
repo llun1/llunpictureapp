@@ -154,7 +154,14 @@
 
     <!-- Панель текста: статична внизу, клавиатура её перекрывает -->
     <div class="text-toolbar hidden" id="text-toolbar">
-      <select id="editor-font" class="text-input select">
+      <div class="tool-row">
+      <button class="btn" id="btn-align-left">⇤</button>
+      <button class="btn" id="btn-align-center">↔</button>
+      <button class="btn" id="btn-align-right">⇥</button>
+      <input type="color" id="editor-color" class="color-swatch" value="#ffffff" />
+      <input type="color" id="editor-stroke-color" class="color-swatch" value="#000000" />
+    </div>
+    <select id="editor-font" class="text-input select">
         <option value="impact">Impact</option>
         <option value="arial">Arial</option>
         <option value="comic">Comic</option>
@@ -195,7 +202,8 @@
 
   <textarea id="editor-text-input" class="hidden-input" maxlength="300"></textarea>
 
-  <button id="kbd-paste" class="kbd-paste hidden" type="button">Ctrl+V</button>
+  <div id="kbd-shade" class="kbd-shade"></div>
+  <button id="kbd-paste" class="kbd-paste hidden" type="button">✎</button>
   <button id="kbd-close" class="kbd-close hidden" type="button">✓</button>
 
   <input type="file" id="file-editor" class="file-input" accept="image/*" />
@@ -205,7 +213,7 @@
               placeholder="Нажмите и удерживайте поле → Вставить"></textarea>
     <div class="row">
       <button class="btn" id="paste-cancel">Отмена</button>
-      <button class="btn primary" id="paste-apply">Вставить</button>
+      <button class="btn primary" id="paste-apply">Готово</button>
     </div>
   </div>
 
