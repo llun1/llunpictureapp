@@ -93,7 +93,7 @@ const editor = {
   srcW: 0,
   srcH: 0,
   format: "original",
-  fit: "stretch",
+  fit: "crop",
   adjust: { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 },
   effects: { aberration: 0, jpeg: 0, negative: false },
   texts: [],
@@ -550,7 +550,7 @@ function loadImageIntoEditor(file) {
     editor.image = img;
     editor.imgVersion++;
     editor.format = "original";
-    editor.fit = "stretch";
+    editor.fit = "crop";
     editor.adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 };
     editor.effects = { aberration: 0, jpeg: 0, negative: false };
     editor.texts = [];
@@ -828,7 +828,9 @@ function enterCropMode() {
   editorCanvas.height = editor.srcH;
 
   let ratio = null;
-  if (editor.format !== "original" && editor.format !== "free") {
+  if (editor.format === "original") {
+    ratio = editor.srcW / editor.srcH;
+  } else if (editor.format !== "free") {
     const p = editor.format.split(":");
     ratio = Number(p[0]) / Number(p[1]);
   }
@@ -968,7 +970,7 @@ function applyCrop() {
     editor.srcW = out.width;
     editor.srcH = out.height;
     editor.format = "original";
-    editor.fit = "stretch";
+    editor.fit = "crop";
     editor.mode = null;
     editor.crop = null;
     applyFormat();
@@ -1110,19 +1112,36 @@ kbdClose.addEventListener("click", (e) => {
   e.stopPropagation();
   textInputEl.blur();
 });
+function insertClipboard(text) {
+  if (!text) return;
+  const t = editor.texts.find((x) => x.id === editor.selectedId);
+  if (!t) return;
+  if (t.text === "ТЕКСТ") t.text = "";
+  t.text += text;
+  textInputEl.value = t.text;
+  renderEditor();
+}
+
+function pasteFromClipboard() {
+  // На iOS в Telegram самый надёжный путь — нативный метод SDK
+  if (tg && typeof tg.readTextFromClipboard === "function") {
+    try {
+      tg.readTextFromClipboard((data) => {
+        if (data) insertClipboard(data);
+      });
+      return;
+    } catch (e) { /* fallback ниже */ }
+  }
+  if (navigator.clipboard && navigator.clipboard.readText) {
+    navigator.clipboard.readText().then(insertClipboard).catch(() => {});
+  }
+}
+
 if (kbdPaste) {
-  kbdPaste.addEventListener("click", async (e) => {
+  kbdPaste.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    try {
-      const text = await navigator.clipboard.readText();
-      const t = editor.texts.find((x) => x.id === editor.selectedId);
-      if (t && text) {
-        t.text += text;
-        textInputEl.value = t.text;
-        renderEditor();
-      }
-    } catch (err) { /* ignore */ }
+    pasteFromClipboard();
     textInputEl.focus({ preventScroll: true });
   });
 }
