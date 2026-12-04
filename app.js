@@ -109,8 +109,8 @@ const editor = {
   lastAlign: "center",
   lastColor: "#ffffff",
   lastStrokeColor: "#000000",
-  history: [],
-  historyIndex: -1,
+  layers: [],
+  activeLayer: -1,
 };
 
 let uid = 1;
@@ -122,74 +122,154 @@ function newText(text) {
   };
 }
 
-// ---------- Слои (история операций) ----------
-function snapshotState(label) {
-  return {
-    label: label,
-    image: editor.image,
-    imgVersion: editor.imgVersion,
-    srcW: editor.srcW,
-    srcH: editor.srcH,
-    format: editor.format,
-    fit: editor.fit,
-    adjust: Object.assign({}, editor.adjust),
-    effects: Object.assign({}, editor.effects),
-    texts: JSON.parse(JSON.stringify(editor.texts)),
+// ---------- Слои (последовательные операции) ----------
+function layerLabel(op) {
+  if (!op) return "Слой";
+  if (op.type === "text") return "Текст";
+  if (op.type === "adjust") return "Коррекция";
+  if (op.type === "effects") return "Эффекты";
+  if (op.type === "stretch") return "Растяжение";
+  if (op.type === "crop") return "Обрезка";
+  return "Пустой слой";
+}
+
+function addLayer(op) {
+  const keep = (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length - 1)
+    ? editor.activeLayer + 1
+    : editor.layers.length;
+  editor.layers = editor.layers.slice(0, keep);
+  editor.layers.push(op);
+  if (editor.layers.length > 8) editor.layers.shift();
+  editor.activeLayer = editor.layers.length - 1;
+  const ids = new Set(editor.layers.filter((l) => l.type === "text").map((l) => l.textId));
+  editor.texts = editor.texts.filter((t) => ids.has(t.id));
+}
+
+function hasPendingAdjust() {
+  const a = editor.adjust;
+  return a.brightness !== 0 || a.contrast !== 0 || a.saturation !== 0 || a.warmth !== 0 || a.grain !== 0;
+}
+
+function hasPendingEffects() {
+  const f = editor.effects;
+  return f.aberration !== 0 || f.jpeg !== 0 || !!f.negative;
+}
+
+function applyAdjustTo(ctx, W, H, params) {
+  const saved = editor.adjust;
+  editor.adjust = {
+    brightness: params.brightness || 0,
+    contrast: params.contrast || 0,
+    saturation: params.saturation || 0,
+    warmth: params.warmth || 0,
+    grain: params.grain || 0,
   };
-}
-
-function pushHistory(label) {
-  if (!editor.image) return;
-  if (editor.historyIndex < editor.history.length - 1) {
-    editor.history = editor.history.slice(0, editor.historyIndex + 1);
+  if (editor.adjust.brightness || editor.adjust.contrast || editor.adjust.saturation) {
+    applyPixelAdjustToCtx(ctx, W, H);
   }
-  editor.history.push(snapshotState(label));
-  if (editor.history.length > 8) editor.history.shift();
-  editor.historyIndex = editor.history.length - 1;
+  applyWarmth(ctx, W, H);
+  applyGrain(ctx, W, H);
+  editor.adjust = saved;
 }
 
-function restoreHistory(i) {
-  const s = editor.history[i];
-  if (!s) return;
-  editor.image = s.image;
-  editor.imgVersion++;
-  editor.srcW = s.srcW;
-  editor.srcH = s.srcH;
-  editor.format = s.format;
-  editor.fit = s.fit;
-  editor.adjust = Object.assign({}, s.adjust);
-  editor.effects = Object.assign({}, s.effects);
-  editor.texts = JSON.parse(JSON.stringify(s.texts));
-  editor.selectedId = null;
-  editor.historyIndex = i;
-  applyFormat();
-  syncAdjustUI();
-  syncFormatUI();
-  syncEffectsUI();
-  syncEditorUI();
-  renderEditor();
-  renderLayersUI();
+function applyEffectsTo(ctx, W, H, params) {
+  const saved = editor.effects;
+  editor.effects = {
+    aberration: params.aberration || 0,
+    jpeg: params.jpeg || 0,
+    negative: !!params.negative,
+  };
+  applySurfaceEffects(ctx, W, H);
+  editor.effects = saved;
+}
+
+function stretchComposite(cv, fmt) {
+  if (fmt === "original" || fmt === "free") return cv;
+  const parts = fmt.split(":");
+  const ratio = Number(parts[0]) / Number(parts[1]);
+  const W = cv.width;
+  const H = cv.height;
+  let nw, nh;
+  if (W / H > ratio) { nw = W; nh = Math.max(1, Math.round(W / ratio)); }
+  else { nh = H; nw = Math.max(1, Math.round(H * ratio)); }
+  const c = document.createElement("canvas");
+  c.width = nw;
+  c.height = nh;
+  c.getContext("2d").drawImage(cv, 0, 0, nw, nh);
+  return c;
+}
+
+function cropComposite(cv, rect) {
+  const sx = Math.round(rect.x * cv.width);
+  const sy = Math.round(rect.y * cv.height);
+  const sw = Math.max(1, Math.round(rect.w * cv.width));
+  const sh = Math.max(1, Math.round(rect.h * cv.height));
+  const c = document.createElement("canvas");
+  c.width = sw;
+  c.height = sh;
+  c.getContext("2d").drawImage(cv, sx, sy, sw, sh, 0, 0, sw, sh);
+  return c;
+}
+
+function buildComposite(limit) {
+  const iw = editor.image.naturalWidth || editor.image.width;
+  const ih = editor.image.naturalHeight || editor.image.height;
+  let cv = document.createElement("canvas");
+  cv.width = iw;
+  cv.height = ih;
+  let ctx = cv.getContext("2d");
+  ctx.drawImage(editor.image, 0, 0, iw, ih);
+
+  const end = limit == null ? editor.layers.length - 1 : limit;
+  for (let i = 0; i <= end && i < editor.layers.length; i++) {
+    const op = editor.layers[i];
+    if (op.type === "text") {
+      const t = editor.texts.find((x) => x.id === op.textId);
+      if (t) renderText(ctx, t, cv.width, cv.height);
+    } else if (op.type === "adjust") {
+      applyAdjustTo(ctx, cv.width, cv.height, op.params);
+    } else if (op.type === "effects") {
+      applyEffectsTo(ctx, cv.width, cv.height, op.params);
+    } else if (op.type === "stretch") {
+      cv = stretchComposite(cv, op.format);
+      ctx = cv.getContext("2d");
+    } else if (op.type === "crop") {
+      cv = cropComposite(cv, op.rect);
+      ctx = cv.getContext("2d");
+    }
+  }
+
+  if (editor.mode === "adjust" && hasPendingAdjust()) {
+    applyAdjustTo(ctx, cv.width, cv.height, editor.adjust);
+  }
+  if (editor.mode === "effects" && hasPendingEffects()) {
+    applyEffectsTo(ctx, cv.width, cv.height, editor.effects);
+  }
+  return cv;
 }
 
 function renderLayersUI() {
   const wrap = $("layer-squares");
   if (!wrap) return;
   wrap.innerHTML = "";
+  const active = editor.activeLayer >= 0 ? editor.activeLayer : editor.layers.length - 1;
   for (let i = 0; i < 8; i++) {
     const d = document.createElement("div");
     d.className = "layer-square";
-    if (i < editor.history.length) d.classList.add("filled");
-    if (i === editor.historyIndex) d.classList.add("current");
+    if (i < editor.layers.length) d.classList.add("filled");
+    if (i === active && i < editor.layers.length) d.classList.add("current");
     d.addEventListener("click", () => {
-      if (i >= editor.history.length) return;
-      restoreHistory(i);
+      if (i >= editor.layers.length) return;
+      editor.activeLayer = i;
+      renderEditor();
+      renderLayersUI();
     });
     wrap.appendChild(d);
   }
   const name = $("layer-name");
   if (name) {
-    if (editor.historyIndex >= 0 && editor.history[editor.historyIndex]) {
-      name.textContent = "Слой " + (editor.historyIndex + 1) + " — " + editor.history[editor.historyIndex].label;
+    if (active >= 0 && editor.layers[active]) {
+      name.textContent = "Слой " + (active + 1) + " — " + layerLabel(editor.layers[active]);
     } else {
       name.textContent = "Слоёв пока нет";
     }
@@ -493,50 +573,33 @@ function drawBaseImage(ctx, W, H) {
 // ---------- Демотиватор как инструмент ----------
 // ---------- Рендер ----------
 function renderEditor() {
-  const W = editorCanvas.width;
-  const H = editorCanvas.height;
-  if (!editor.image || !W || !H) return;
+  if (!editor.image) return;
 
-  editorCtx.clearRect(0, 0, W, H);
+  const limit = (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length)
+    ? editor.activeLayer
+    : editor.layers.length - 1;
+  const cv = buildComposite(limit);
 
-  drawBaseImage(editorCtx, W, H);
-  const sx = W / (editor.srcW || W);
-  const sy = H / (editor.srcH || H);
-  editorCtx.save();
-  editorCtx.scale(sx, sy);
-  editor.texts.forEach((t) => renderText(editorCtx, t, editor.srcW, editor.srcH));
-  editorCtx.restore();
-
-  // Теплота и зерно — поверх текста (последовательное наложение)
-  applyWarmth(editorCtx, W, H);
-  applyGrain(editorCtx, W, H);
-
-  // Эффекты накладываются поверх картинки и текста.
-  // Во время ввода/перетаскивания пропускаем тяжёлую обработку ради плавности.
-  const skipEffects = editor.mode === "text" || editor.dragging;
-  if (!skipEffects) applySurfaceEffects(editorCtx, W, H);
+  editorCanvas.width = cv.width;
+  editorCanvas.height = cv.height;
+  editorCtx.clearRect(0, 0, cv.width, cv.height);
+  editorCtx.drawImage(cv, 0, 0);
 
   if (editor.mode === "format" && editor.previewFrame) {
-    drawFormatFrame(editorCtx, W, H);
+    drawFormatFrame(editorCtx, cv.width, cv.height);
   }
 
   if (editor.selectedId != null) {
     const sel = editor.texts.find((t) => t.id === editor.selectedId);
     if (sel) {
-      const m = textMetrics(editorCtx, sel, editor.srcW, editor.srcH);
-      const sxx = W / editor.srcW;
-      const syy = H / editor.srcH;
-      const bx = m.left * sxx;
-      const by = m.top * syy;
-      const bw = m.w * sxx;
-      const bh = m.h * syy;
-      const pad = sel.fontSize * editor.srcH * syy * 0.1 + 6;
+      const m = textMetrics(editorCtx, sel, cv.width, cv.height);
+      const pad = sel.fontSize * cv.height * 0.1 + 6;
       editorCtx.save();
       editorCtx.strokeStyle = "#ffffff";
       editorCtx.globalAlpha = 0.8;
       editorCtx.lineWidth = 2;
       editorCtx.setLineDash([7, 5]);
-      editorCtx.strokeRect(bx - pad, by - pad, bw + pad * 2, bh + pad * 2);
+      editorCtx.strokeRect(m.left - pad, m.top - pad, m.w + pad * 2, m.h + pad * 2);
       editorCtx.restore();
     }
   }
@@ -553,21 +616,6 @@ function scheduleRender() {
 }
 
 function applyFormat() {
-  if (!editor.image) return;
-  let W, H;
-  if (editor.format === "original" || editor.format === "free") {
-    W = editor.srcW;
-    H = editor.srcH;
-  } else {
-    const parts = editor.format.split(":");
-    const a = Number(parts[0]);
-    const b = Number(parts[1]);
-    const long = Math.max(a, b);
-    W = Math.round((FORMAT_LONG_SIDE * a) / long);
-    H = Math.round((FORMAT_LONG_SIDE * b) / long);
-  }
-  editorCanvas.width = W;
-  editorCanvas.height = H;
   renderEditor();
 }
 
@@ -662,6 +710,8 @@ function loadImageIntoEditor(file) {
     editor.adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 };
     editor.effects = { aberration: 0, jpeg: 0, negative: false };
     editor.texts = [];
+    editor.layers = [];
+    editor.activeLayer = -1;
     editor.selectedId = null;
     editor.mode = null;
     editor.crop = null;
@@ -671,9 +721,6 @@ function loadImageIntoEditor(file) {
     applyFormat();
     syncEditorUI();
     randomizeTopbar();
-    editor.history = [];
-    editor.historyIndex = -1;
-    pushHistory("Фото");
   };
   img.onerror = () => URL.revokeObjectURL(url);
   img.src = url;
@@ -746,6 +793,7 @@ $("btn-editor-edit-text").addEventListener("click", () => {
   if (!t) {
     t = createText("ТЕКСТ");
     editor.texts.push(t);
+    addLayer({ type: "text", textId: t.id });
     editor.lastFontSize = t.fontSize;
     editor.lastFont = t.font;
   }
@@ -768,6 +816,7 @@ $("btn-editor-type").addEventListener("click", () => {
 $("btn-editor-add-text").addEventListener("click", () => {
   const t = createText("ТЕКСТ");
   editor.texts.push(t);
+  addLayer({ type: "text", textId: t.id });
   editor.lastFontSize = t.fontSize;
   editor.lastFont = t.font;
   selectText(t.id, false);
@@ -839,7 +888,6 @@ $("editor-stroke").addEventListener("input", (e) => {
 });
 
 $("btn-editor-text-back").addEventListener("click", () => {
-  pushHistory("Текст");
   $("editor-text-input").blur();
   editor.selectedId = null;
   editor.mode = null;
@@ -848,7 +896,10 @@ $("btn-editor-text-back").addEventListener("click", () => {
 });
 
 $("btn-editor-delete").addEventListener("click", () => {
-  editor.texts = editor.texts.filter((x) => x.id !== editor.selectedId);
+  const id = editor.selectedId;
+  editor.texts = editor.texts.filter((x) => x.id !== id);
+  editor.layers = editor.layers.filter((l) => !(l.type === "text" && l.textId === id));
+  editor.activeLayer = editor.layers.length - 1;
   editor.selectedId = null;
   editor.mode = null;
   syncEditorUI();
@@ -857,9 +908,11 @@ $("btn-editor-delete").addEventListener("click", () => {
 
 // ---------- Коррекция ----------
 $("btn-editor-adjust").addEventListener("click", () => {
+  editor.adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 };
   editor.mode = "adjust";
   syncAdjustUI();
   syncEditorUI();
+  renderEditor();
 });
 
 $("adj-brightness").addEventListener("input", (e) => {
@@ -890,9 +943,14 @@ $("btn-adjust-reset").addEventListener("click", () => {
 });
 
 $("btn-adjust-done").addEventListener("click", () => {
-  pushHistory("Коррекция");
+  if (hasPendingAdjust()) {
+    addLayer({ type: "adjust", params: Object.assign({}, editor.adjust) });
+    editor.adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 };
+    syncAdjustUI();
+  }
   editor.mode = null;
   syncEditorUI();
+  renderEditor();
 });
 
 // ---------- Формат ----------
@@ -917,8 +975,11 @@ $("btn-fit-stretch").addEventListener("click", () => {
   editor.fit = "stretch";
   editor.crop = null;
   editor.previewFrame = false;
+  if (editor.format !== "original" && editor.format !== "free") {
+    addLayer({ type: "stretch", format: editor.format });
+  }
   syncFormatUI();
-  applyFormat();
+  renderEditor();
   syncEditorUI();
 });
 
@@ -930,9 +991,9 @@ $("btn-fit-crop").addEventListener("click", () => {
 });
 
 $("btn-format-done").addEventListener("click", () => {
-  pushHistory("Формат");
   editor.mode = null;
   editor.previewFrame = false;
+  editor.activeLayer = editor.layers.length - 1;
   syncEditorUI();
   renderEditor();
 });
@@ -940,6 +1001,7 @@ $("btn-format-done").addEventListener("click", () => {
 // ---------- Слои UI ----------
 $("btn-editor-layers").addEventListener("click", () => {
   editor.mode = "layers";
+  editor.activeLayer = editor.layers.length - 1;
   syncEditorUI();
   renderLayersUI();
   renderEditor();
@@ -947,32 +1009,39 @@ $("btn-editor-layers").addEventListener("click", () => {
 
 $("btn-layers-done").addEventListener("click", () => {
   editor.mode = null;
+  editor.activeLayer = editor.layers.length - 1;
   syncEditorUI();
   renderEditor();
 });
 
 $("btn-layer-delete").addEventListener("click", () => {
-  if (editor.historyIndex < 0) return;
-  editor.history.splice(editor.historyIndex, 1);
-  if (editor.historyIndex >= editor.history.length) editor.historyIndex = editor.history.length - 1;
-  if (editor.historyIndex >= 0) restoreHistory(editor.historyIndex);
-  else renderLayersUI();
+  if (editor.activeLayer < 0 || editor.activeLayer >= editor.layers.length) return;
+  const op = editor.layers[editor.activeLayer];
+  if (op && op.type === "text") {
+    editor.texts = editor.texts.filter((t) => t.id !== op.textId);
+  }
+  editor.layers.splice(editor.activeLayer, 1);
+  editor.activeLayer = editor.layers.length - 1;
+  renderEditor();
+  renderLayersUI();
 });
 
 $("btn-layer-insert").addEventListener("click", () => {
   if (!editor.image) return;
-  if (editor.history.length >= 8) return;
-  const at = editor.historyIndex >= 0 ? editor.historyIndex : 0;
-  editor.history.splice(at, 0, snapshotState("Новый слой"));
-  editor.historyIndex = at;
+  if (editor.layers.length >= 8) return;
+  const at = editor.activeLayer >= 0 ? editor.activeLayer + 1 : 0;
+  editor.layers.splice(at, 0, { type: "empty" });
+  editor.activeLayer = at;
   renderLayersUI();
 });
 
 // ---------- Эффекты ----------
 $("btn-editor-effects").addEventListener("click", () => {
+  editor.effects = { aberration: 0, jpeg: 0, negative: false };
   editor.mode = "effects";
   syncEffectsUI();
   syncEditorUI();
+  renderEditor();
 });
 
 $("fx-aberration").addEventListener("input", (e) => {
@@ -994,9 +1063,14 @@ $("btn-fx-reset").addEventListener("click", () => {
   renderEditor();
 });
 $("btn-fx-done").addEventListener("click", () => {
-  pushHistory("Эффекты");
+  if (hasPendingEffects()) {
+    addLayer({ type: "effects", params: Object.assign({}, editor.effects) });
+    editor.effects = { aberration: 0, jpeg: 0, negative: false };
+    syncEffectsUI();
+  }
   editor.mode = null;
   syncEditorUI();
+  renderEditor();
 });
 
 // ---------- Кадрирование ----------
@@ -1023,39 +1097,40 @@ function buildCropBase(W, H) {
 
 function enterCropMode() {
   if (!editor.image) return;
+  const base = buildComposite();
   editor.mode = "crop";
-  editorCanvas.width = editor.srcW;
-  editorCanvas.height = editor.srcH;
+  editorCanvas.width = base.width;
+  editorCanvas.height = base.height;
 
   let ratio = null;
   if (editor.format === "original") {
-    ratio = editor.srcW / editor.srcH;
+    ratio = base.width / base.height;
   } else if (editor.format !== "free") {
-    const p = editor.format.split(":");
-    ratio = Number(p[0]) / Number(p[1]);
+    const parts = editor.format.split(":");
+    ratio = Number(parts[0]) / Number(parts[1]);
   }
 
   editor.crop = {
-    rect: initialCropRect(editor.srcW, editor.srcH, ratio),
+    rect: initialCropRect(base.width, base.height, ratio),
     ratio: ratio,
     action: null,
     startRect: null,
     startPoint: null,
-    base: buildCropBase(editor.srcW, editor.srcH),
+    base: base,
   };
   syncEditorUI();
   renderCrop();
 }
 
-function formatRatioFor(fmt) {
+function formatRatioFor(fmt, W, H) {
   if (fmt === "free") return null;
-  if (fmt === "original") return editor.srcW / editor.srcH;
-  const p = fmt.split(":");
-  return Number(p[0]) / Number(p[1]);
+  if (fmt === "original") return W / H;
+  const parts = fmt.split(":");
+  return Number(parts[0]) / Number(parts[1]);
 }
 
 function drawFormatFrame(ctx, W, H) {
-  const ratio = formatRatioFor(editor.format);
+  const ratio = formatRatioFor(editor.format, W, H);
   const r = initialCropRect(W, H, ratio);
   ctx.save();
   ctx.fillStyle = "rgba(0,0,0,0.45)";
@@ -1171,45 +1246,25 @@ function applyCrop() {
   const r = editor.crop.rect;
   const W = editorCanvas.width;
   const H = editorCanvas.height;
-  const iw = editor.image.naturalWidth;
-  const ih = editor.image.naturalHeight;
-
-  const sx = (r.x / W) * iw;
-  const sy = (r.y / H) * ih;
-  const sw = (r.w / W) * iw;
-  const sh = (r.h / H) * ih;
-
-  const cap = Math.min(1, MAX_DIM / Math.max(sw, sh));
-  const out = document.createElement("canvas");
-  out.width = Math.max(1, Math.round(sw * cap));
-  out.height = Math.max(1, Math.round(sh * cap));
-  out.getContext("2d").drawImage(editor.image, sx, sy, sw, sh, 0, 0, out.width, out.height);
-
-  const dataURL = out.toDataURL("image/png");
-  const img = new Image();
-  img.onload = () => {
-    editor.image = img;
-    editor.imgVersion++;
-    editor.srcW = out.width;
-    editor.srcH = out.height;
-    editor.format = "original";
-    editor.fit = "crop";
-    editor.mode = null;
-    editor.crop = null;
-    applyFormat();
-    syncFormatUI();
-    syncEditorUI();
-    pushHistory("Обрезка");
-  };
-  img.src = dataURL;
+  addLayer({
+    type: "crop",
+    rect: { x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H },
+  });
+  editor.mode = null;
+  editor.crop = null;
+  editor.format = "original";
+  editor.fit = "crop";
+  syncFormatUI();
+  syncEditorUI();
+  renderEditor();
 }
 
 $("btn-crop-apply").addEventListener("click", applyCrop);
 $("btn-crop-cancel").addEventListener("click", () => {
   editor.mode = null;
   editor.crop = null;
-  applyFormat();
   syncEditorUI();
+  renderEditor();
 });
 
 // ---------- Перетаскивание ----------
@@ -1222,8 +1277,8 @@ function canvasPoint(e) {
 }
 
 function hitTest(px, py) {
-  const W = editor.srcW;
-  const H = editor.srcH;
+  const W = editorCanvas.width;
+  const H = editorCanvas.height;
   for (let i = editor.texts.length - 1; i >= 0; i--) {
     const t = editor.texts[i];
     const m = textMetrics(editorCtx, t, W, H);
