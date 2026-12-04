@@ -1122,28 +1122,60 @@ function insertClipboard(text) {
   renderEditor();
 }
 
+function normalizeClipboard(data) {
+  if (!data) return "";
+  if (typeof data === "string") return data;
+  if (typeof data === "object") return data.data || data.text || "";
+  return String(data);
+}
+
+function applyClipboard(data) {
+  const text = normalizeClipboard(data);
+  if (text) insertClipboard(text);
+}
+
 function pasteFromClipboard() {
-  // На iOS в Telegram самый надёжный путь — нативный метод SDK
+  // iOS в Telegram: нативный метод SDK — самый надёжный
   if (tg && typeof tg.readTextFromClipboard === "function") {
+    let answered = false;
     try {
       tg.readTextFromClipboard((data) => {
-        if (data) insertClipboard(data);
+        answered = true;
+        applyClipboard(data);
       });
+    } catch (e) {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        navigator.clipboard.readText().then(applyClipboard).catch(() => {});
+      }
       return;
-    } catch (e) { /* fallback ниже */ }
+    }
+    setTimeout(() => {
+      if (!answered && navigator.clipboard && navigator.clipboard.readText) {
+        navigator.clipboard.readText().then(applyClipboard).catch(() => {});
+      }
+    }, 700);
+    return;
   }
   if (navigator.clipboard && navigator.clipboard.readText) {
-    navigator.clipboard.readText().then(insertClipboard).catch(() => {});
+    navigator.clipboard.readText().then(applyClipboard).catch(() => {});
   }
 }
 
 if (kbdPaste) {
-  kbdPaste.addEventListener("click", (e) => {
+  let lastPaste = 0;
+  const doPaste = (e) => {
     e.preventDefault();
     e.stopPropagation();
+    const now = Date.now();
+    if (now - lastPaste < 400) return;
+    lastPaste = now;
     pasteFromClipboard();
-    textInputEl.focus({ preventScroll: true });
-  });
+    if (document.activeElement !== textInputEl) {
+      textInputEl.focus({ preventScroll: true });
+    }
+  };
+  kbdPaste.addEventListener("pointerdown", doPaste);
+  kbdPaste.addEventListener("touchstart", doPaste, { passive: false });
 }
 if (window.visualViewport) {
   const reposition = () => {
