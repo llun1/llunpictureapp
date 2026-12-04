@@ -99,6 +99,7 @@ const editor = {
   texts: [],
   selectedId: null,
   mode: null,        // null | text | adjust | format | effects | crop
+  previewFrame: false,
   crop: null,
   dragging: false,
   dragStart: null,
@@ -137,14 +138,11 @@ function makeDecorLine() {
   const n = 16 + Math.floor(Math.random() * 8);
   const parts = [];
   for (let i = 0; i < n; i++) {
-    if (Math.random() < 0.12) {
+    if (Math.random() < 0.03) {
       parts.push(BRANDS[Math.floor(Math.random() * BRANDS.length)]);
     } else {
       parts.push(DECOR[Math.floor(Math.random() * DECOR.length)]);
     }
-  }
-  if (!parts.some((x) => BRANDS.indexOf(x) !== -1)) {
-    parts[Math.floor(Math.random() * parts.length)] = BRANDS[Math.floor(Math.random() * BRANDS.length)];
   }
   return parts.join(" ");
 }
@@ -427,6 +425,10 @@ function renderEditor() {
   // Во время ввода/перетаскивания пропускаем тяжёлую обработку ради плавности.
   const skipEffects = editor.mode === "text" || editor.dragging;
   if (!skipEffects) applySurfaceEffects(editorCtx, W, H);
+
+  if (editor.mode === "format" && editor.previewFrame) {
+    drawFormatFrame(editorCtx, W, H);
+  }
 
   if (editor.selectedId != null) {
     const sel = editor.texts.find((t) => t.id === editor.selectedId);
@@ -752,22 +754,25 @@ $("btn-adjust-done").addEventListener("click", () => {
 // ---------- Формат ----------
 $("btn-editor-format").addEventListener("click", () => {
   editor.mode = "format";
+  editor.previewFrame = true;
   syncFormatUI();
   syncEditorUI();
+  renderEditor();
 });
 
 document.querySelectorAll("#format-chips .chip").forEach((chip) => {
   chip.addEventListener("click", () => {
     editor.format = chip.dataset.format;
+    editor.previewFrame = true;
     syncFormatUI();
-    if (editor.fit === "crop") enterCropMode();
-    else applyFormat();
+    renderEditor();
   });
 });
 
 $("btn-fit-stretch").addEventListener("click", () => {
   editor.fit = "stretch";
   editor.crop = null;
+  editor.previewFrame = false;
   syncFormatUI();
   applyFormat();
   syncEditorUI();
@@ -775,13 +780,16 @@ $("btn-fit-stretch").addEventListener("click", () => {
 
 $("btn-fit-crop").addEventListener("click", () => {
   editor.fit = "crop";
+  editor.previewFrame = false;
   syncFormatUI();
   enterCropMode();
 });
 
 $("btn-format-done").addEventListener("click", () => {
   editor.mode = null;
+  editor.previewFrame = false;
   syncEditorUI();
+  renderEditor();
 });
 
 // ---------- Эффекты ----------
@@ -860,6 +868,29 @@ function enterCropMode() {
   };
   syncEditorUI();
   renderCrop();
+}
+
+function formatRatioFor(fmt) {
+  if (fmt === "free") return null;
+  if (fmt === "original") return editor.srcW / editor.srcH;
+  const p = fmt.split(":");
+  return Number(p[0]) / Number(p[1]);
+}
+
+function drawFormatFrame(ctx, W, H) {
+  const ratio = formatRatioFor(editor.format);
+  const r = initialCropRect(W, H, ratio);
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,0.45)";
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.rect(r.x, r.y, r.w, r.h);
+  ctx.fill("evenodd");
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = Math.max(2, W * 0.0025);
+  ctx.setLineDash([10, 6]);
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  ctx.restore();
 }
 
 function renderCrop() {
