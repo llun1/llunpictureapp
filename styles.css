@@ -795,3 +795,23 @@ body.kb-open .kbd-shade { opacity: 1; }
   text-align: center;
   margin: -6px 0 16px;
 }
+
+/* ---------- Слои ---------- */
+.layer-name {
+  text-align: center;
+  font-size: 12px;
+  color: #000000;
+}
+.layer-squares {
+  display: flex;
+  gap: 6px;
+}
+.layer-square {
+  flex: 1;
+  aspect-ratio: 1 / 1;
+  border: 2px solid #000000;
+  background: #ffffff;
+  cursor: pointer;
+}
+.layer-square.filled { background: #a9a9a9; }
+.layer-square.current { background: var(--accent); }

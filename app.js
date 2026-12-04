@@ -109,6 +109,8 @@ const editor = {
   lastAlign: "center",
   lastColor: "#ffffff",
   lastStrokeColor: "#000000",
+  history: [],
+  historyIndex: -1,
 };
 
 let uid = 1;
@@ -118,6 +120,80 @@ function newText(text) {
     fontSize: 0.16, stroke: 0.12, font: "impact",
     align: "center", color: "#ffffff", strokeColor: "#000000"
   };
+}
+
+// ---------- Слои (история операций) ----------
+function snapshotState(label) {
+  return {
+    label: label,
+    image: editor.image,
+    imgVersion: editor.imgVersion,
+    srcW: editor.srcW,
+    srcH: editor.srcH,
+    format: editor.format,
+    fit: editor.fit,
+    adjust: Object.assign({}, editor.adjust),
+    effects: Object.assign({}, editor.effects),
+    texts: JSON.parse(JSON.stringify(editor.texts)),
+  };
+}
+
+function pushHistory(label) {
+  if (!editor.image) return;
+  if (editor.historyIndex < editor.history.length - 1) {
+    editor.history = editor.history.slice(0, editor.historyIndex + 1);
+  }
+  editor.history.push(snapshotState(label));
+  if (editor.history.length > 8) editor.history.shift();
+  editor.historyIndex = editor.history.length - 1;
+}
+
+function restoreHistory(i) {
+  const s = editor.history[i];
+  if (!s) return;
+  editor.image = s.image;
+  editor.imgVersion++;
+  editor.srcW = s.srcW;
+  editor.srcH = s.srcH;
+  editor.format = s.format;
+  editor.fit = s.fit;
+  editor.adjust = Object.assign({}, s.adjust);
+  editor.effects = Object.assign({}, s.effects);
+  editor.texts = JSON.parse(JSON.stringify(s.texts));
+  editor.selectedId = null;
+  editor.historyIndex = i;
+  applyFormat();
+  syncAdjustUI();
+  syncFormatUI();
+  syncEffectsUI();
+  syncEditorUI();
+  renderEditor();
+  renderLayersUI();
+}
+
+function renderLayersUI() {
+  const wrap = $("layer-squares");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+  for (let i = 0; i < 8; i++) {
+    const d = document.createElement("div");
+    d.className = "layer-square";
+    if (i < editor.history.length) d.classList.add("filled");
+    if (i === editor.historyIndex) d.classList.add("current");
+    d.addEventListener("click", () => {
+      if (i >= editor.history.length) return;
+      restoreHistory(i);
+    });
+    wrap.appendChild(d);
+  }
+  const name = $("layer-name");
+  if (name) {
+    if (editor.historyIndex >= 0 && editor.history[editor.historyIndex]) {
+      name.textContent = "Слой " + (editor.historyIndex + 1) + " — " + editor.history[editor.historyIndex].label;
+    } else {
+      name.textContent = "Слоёв пока нет";
+    }
+  }
 }
 
 // ---------- Навигация ----------
@@ -412,8 +488,6 @@ function getBaseCanvas(W, H) {
 
 function drawBaseImage(ctx, W, H) {
   ctx.drawImage(getBaseCanvas(W, H), 0, 0);
-  applyWarmth(ctx, W, H);
-  applyGrain(ctx, W, H);
 }
 
 // ---------- Демотиватор как инструмент ----------
@@ -432,6 +506,10 @@ function renderEditor() {
   editorCtx.scale(sx, sy);
   editor.texts.forEach((t) => renderText(editorCtx, t, editor.srcW, editor.srcH));
   editorCtx.restore();
+
+  // Теплота и зерно — поверх текста (последовательное наложение)
+  applyWarmth(editorCtx, W, H);
+  applyGrain(editorCtx, W, H);
 
   // Эффекты накладываются поверх картинки и текста.
   // Во время ввода/перетаскивания пропускаем тяжёлую обработку ради плавности.
@@ -507,6 +585,7 @@ function syncEditorUI() {
   toggle("editor-adjust", has && m === "adjust");
   toggle("editor-format", has && m === "format");
   toggle("editor-effects", has && m === "effects");
+  toggle("editor-layers", has && m === "layers");
   toggle("editor-crop", has && m === "crop");
   toggle("text-toolbar", has && m === "text");
   toggle("editor-row-save", has && !m);
@@ -592,6 +671,9 @@ function loadImageIntoEditor(file) {
     applyFormat();
     syncEditorUI();
     randomizeTopbar();
+    editor.history = [];
+    editor.historyIndex = -1;
+    pushHistory("Фото");
   };
   img.onerror = () => URL.revokeObjectURL(url);
   img.src = url;
@@ -757,6 +839,7 @@ $("editor-stroke").addEventListener("input", (e) => {
 });
 
 $("btn-editor-text-back").addEventListener("click", () => {
+  pushHistory("Текст");
   $("editor-text-input").blur();
   editor.selectedId = null;
   editor.mode = null;
@@ -807,6 +890,7 @@ $("btn-adjust-reset").addEventListener("click", () => {
 });
 
 $("btn-adjust-done").addEventListener("click", () => {
+  pushHistory("Коррекция");
   editor.mode = null;
   syncEditorUI();
 });
@@ -846,10 +930,42 @@ $("btn-fit-crop").addEventListener("click", () => {
 });
 
 $("btn-format-done").addEventListener("click", () => {
+  pushHistory("Формат");
   editor.mode = null;
   editor.previewFrame = false;
   syncEditorUI();
   renderEditor();
+});
+
+// ---------- Слои UI ----------
+$("btn-editor-layers").addEventListener("click", () => {
+  editor.mode = "layers";
+  syncEditorUI();
+  renderLayersUI();
+  renderEditor();
+});
+
+$("btn-layers-done").addEventListener("click", () => {
+  editor.mode = null;
+  syncEditorUI();
+  renderEditor();
+});
+
+$("btn-layer-delete").addEventListener("click", () => {
+  if (editor.historyIndex < 0) return;
+  editor.history.splice(editor.historyIndex, 1);
+  if (editor.historyIndex >= editor.history.length) editor.historyIndex = editor.history.length - 1;
+  if (editor.historyIndex >= 0) restoreHistory(editor.historyIndex);
+  else renderLayersUI();
+});
+
+$("btn-layer-insert").addEventListener("click", () => {
+  if (!editor.image) return;
+  if (editor.history.length >= 8) return;
+  const at = editor.historyIndex >= 0 ? editor.historyIndex : 0;
+  editor.history.splice(at, 0, snapshotState("Новый слой"));
+  editor.historyIndex = at;
+  renderLayersUI();
 });
 
 // ---------- Эффекты ----------
@@ -878,6 +994,7 @@ $("btn-fx-reset").addEventListener("click", () => {
   renderEditor();
 });
 $("btn-fx-done").addEventListener("click", () => {
+  pushHistory("Эффекты");
   editor.mode = null;
   syncEditorUI();
 });
@@ -1082,6 +1199,7 @@ function applyCrop() {
     applyFormat();
     syncFormatUI();
     syncEditorUI();
+    pushHistory("Обрезка");
   };
   img.src = dataURL;
 }

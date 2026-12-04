@@ -39,7 +39,7 @@
           привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
           приложка чтобы шрифт импакт накладывать и еще приколы делать
         </p>
-        <div class="app-version">версия 1.0</div>
+        <div class="app-version">версия 1.1</div>
         <div class="orbit-wrap" id="orbit-wrap">
           <div class="orbit">
             <span class="orbit-heart" style="--a:0deg">♥</span>
@@ -60,14 +60,27 @@
       <div class="stack hidden" id="editor-main">
         <div class="row">
           <button class="btn" id="btn-editor-edit-text">Текст</button>
-          <label class="btn" for="file-editor">Заменить фото</label>
+          <button class="btn" id="btn-editor-effects">Эффекты</button>
         </div>
         <div class="row">
           <button class="btn" id="btn-editor-adjust">Коррекция</button>
           <button class="btn" id="btn-editor-format">Формат</button>
         </div>
         <div class="row">
-          <button class="btn" id="btn-editor-effects">Эффекты</button>
+          <label class="btn" for="file-editor">Заменить фото</label>
+          <button class="btn" id="btn-editor-layers">Слои</button>
+        </div>
+      </div>
+
+      <div class="stack hidden" id="editor-layers">
+        <div class="layer-name" id="layer-name">Слоёв пока нет</div>
+        <div class="layer-squares" id="layer-squares"></div>
+        <div class="row">
+          <button class="btn" id="btn-layer-delete">Удалить</button>
+          <button class="btn" id="btn-layer-insert">Вставить новый</button>
+        </div>
+        <div class="row">
+          <button class="btn primary" id="btn-layers-done">Готово</button>
         </div>
       </div>
 
