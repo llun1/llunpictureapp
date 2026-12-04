@@ -39,6 +39,7 @@
           привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
           приложка чтобы шрифт импакт накладывать и еще приколы делать
         </p>
+        <div class="app-version">версия 1.0</div>
         <div class="orbit-wrap" id="orbit-wrap">
           <div class="orbit">
             <span class="orbit-heart" style="--a:0deg">♥</span>
@@ -154,14 +155,7 @@
 
     <!-- Панель текста: статична внизу, клавиатура её перекрывает -->
     <div class="text-toolbar hidden" id="text-toolbar">
-      <div class="tool-row">
-      <button class="btn" id="btn-align-left">⇤</button>
-      <button class="btn" id="btn-align-center">↔</button>
-      <button class="btn" id="btn-align-right">⇥</button>
-      <input type="color" id="editor-color" class="color-swatch" value="#ffffff" />
-      <input type="color" id="editor-stroke-color" class="color-swatch" value="#000000" />
-    </div>
-    <select id="editor-font" class="text-input select">
+      <select id="editor-font" class="text-input select">
         <option value="impact">Impact</option>
         <option value="arial">Arial</option>
         <option value="comic">Comic</option>
@@ -171,25 +165,35 @@
         <option value="montserrat">Montserrat</option>
         <option value="lobster">Lobster</option>
       </select>
+
       <div class="slider-row">
-        <label>Размер</label>
+        <input type="color" id="editor-color" class="color-swatch" value="#ffffff" />
         <div class="range-wrap">
           <input type="range" id="editor-size" min="0" max="12" step="1" value="6" />
           <div class="ticks" id="size-ticks"></div>
         </div>
       </div>
+
       <div class="slider-row">
-        <label>Обводка</label>
+        <input type="color" id="editor-stroke-color" class="color-swatch" value="#000000" />
         <div class="range-wrap">
           <input type="range" id="editor-stroke" min="0" max="10" step="1" value="6" />
           <div class="ticks" id="stroke-ticks"></div>
         </div>
       </div>
+
+      <div class="row">
+        <button class="btn" id="btn-align-left">⇤</button>
+        <button class="btn" id="btn-align-center">↔</button>
+        <button class="btn" id="btn-align-right">⇥</button>
+      </div>
+
       <div class="row">
         <button class="btn" id="btn-editor-add-text">Добавить</button>
         <button class="btn" id="btn-editor-delete">Удалить</button>
         <button class="btn" id="btn-editor-type">Изменить<span class="type-butterfly" id="type-butterfly">ƸӜƷ</span></button>
       </div>
+
       <div class="row toolbar-done">
         <button class="btn primary" id="btn-editor-text-back">Готово</button>
       </div>

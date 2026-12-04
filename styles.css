@@ -483,17 +483,37 @@ label.btn { cursor: pointer; }
 
 /* ---------- Плавающая панель текста над клавиатурой ---------- */
 .text-toolbar {
+  position: relative;
   flex: 0 0 46%;
   min-height: 200px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
-  padding: 10px;
-  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  gap: 6px;
+  padding: 8px;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   background: var(--panel);
   border-top: 2px solid #000000;
-  overflow-y: auto;
+  overflow: hidden;
+}
+.text-toolbar .btn {
+  min-height: 32px;
+  font-size: 12px;
+  padding: 0 6px;
+}
+.text-toolbar .row { gap: 6px; }
+.text-toolbar .select {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+body.kb-open .text-toolbar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0.15) 100%);
 }
 .text-toolbar .toolbar-done { margin-top: 0; }
 .hidden-input {
@@ -720,8 +740,6 @@ label.btn { cursor: pointer; }
   background: var(--panel);
   border: 2px solid #000000;
 }
-/* Пока идёт ввод — остальные кнопки не реагируют */
-body.kb-open .text-toolbar { pointer-events: none; }
 
 
 /* Строка выравнивания и цветов */
@@ -739,14 +757,15 @@ body.kb-open .text-toolbar { pointer-events: none; }
 .color-swatch {
   -webkit-appearance: none;
   appearance: none;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   padding: 0;
-  border: 2px solid #000000;
+  flex: 0 0 30px;
+  border: 2px solid;
+  border-color: var(--btn-hi) var(--btn-lo) var(--btn-lo) var(--btn-hi);
   border-radius: 0;
-  background: none;
+  background: var(--btn);
   cursor: pointer;
-  flex-shrink: 0;
 }
 .color-swatch::-webkit-color-swatch-wrapper { padding: 0; }
 .color-swatch::-webkit-color-swatch { border: none; padding: 0; }
@@ -765,3 +784,14 @@ body.kb-open .text-toolbar { pointer-events: none; }
   background: linear-gradient(to top, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.45) 55%, rgba(0, 0, 0, 0) 100%);
 }
 body.kb-open .kbd-shade { opacity: 1; }
+
+
+/* Версия на главной */
+.app-version {
+  font-family: "Courier New", Courier, monospace;
+  font-size: 11px;
+  color: var(--accent);
+  letter-spacing: 2px;
+  text-align: center;
+  margin: -6px 0 16px;
+}

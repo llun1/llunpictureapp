@@ -709,20 +709,24 @@ $("btn-align-left").addEventListener("click", () => setTextAlign("left"));
 $("btn-align-center").addEventListener("click", () => setTextAlign("center"));
 $("btn-align-right").addEventListener("click", () => setTextAlign("right"));
 
-$("editor-color").addEventListener("input", (e) => {
+function onTextColor(e) {
   const t = editor.texts.find((x) => x.id === editor.selectedId);
   if (!t) return;
   t.color = e.target.value;
   editor.lastColor = e.target.value;
   renderEditor();
-});
-$("editor-stroke-color").addEventListener("input", (e) => {
+}
+function onStrokeColor(e) {
   const t = editor.texts.find((x) => x.id === editor.selectedId);
   if (!t) return;
   t.strokeColor = e.target.value;
   editor.lastStrokeColor = e.target.value;
   renderEditor();
-});
+}
+$("editor-color").addEventListener("input", onTextColor);
+$("editor-color").addEventListener("change", onTextColor);
+$("editor-stroke-color").addEventListener("input", onStrokeColor);
+$("editor-stroke-color").addEventListener("change", onStrokeColor);
 
 $("editor-font").addEventListener("change", async (e) => {
   const t = editor.texts.find((x) => x.id === editor.selectedId);
