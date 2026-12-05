@@ -538,7 +538,7 @@ body.kb-open .text-toolbar::after {
 /* ---------- Кнопка выбора фото с орбитой сердечек ---------- */
 .orbit-wrap {
   position: relative;
-  width: min(94vw, 300px);
+  width: min(98vw, 350px);
   height: 300px;
   margin: 0 auto;
   display: flex;
@@ -564,8 +564,8 @@ body.kb-open .text-toolbar::after {
   position: relative;
   z-index: 2;
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  flex-wrap: nowrap;
+  gap: 6px;
   align-items: flex-start;
   justify-content: center;
 }
@@ -981,7 +981,7 @@ body.kb-open .kbd-shade { opacity: 1; }
   border-color: #80004a #ffd6ef #ffd6ef #80004a;
 }
 .welcome-buttons { gap: 8px; }
-.welcome-buttons .btn { min-height: 32px; padding: 0 8px; font-size: 12px; }
+.welcome-buttons .btn { min-height: 32px; padding: 0 6px; font-size: 11px; }
 
 
 /* Размер картинки в шапке */

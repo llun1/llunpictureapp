@@ -136,6 +136,8 @@ const editor = {
   catCategory: null,
   catNext: null,
   catToken: 0,
+  editingLayerIndex: null,
+  formatEditIndex: null,
 };
 
 let uid = 1;
@@ -175,8 +177,9 @@ function syncLayerLimitUI() {
 
   const ins = $("btn-layer-insert");
   if (ins) {
-    ins.disabled = full;
-    ins.classList.toggle("disabled", full);
+    const noop = editor.activeLayer < 0 || editor.activeLayer >= editor.layers.length;
+    ins.disabled = noop;
+    ins.classList.toggle("disabled", noop);
   }
   const del = $("btn-layer-delete");
   if (del) {
@@ -187,13 +190,11 @@ function syncLayerLimitUI() {
 }
 
 function addLayer(op) {
-  const keep = (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length - 1)
-    ? editor.activeLayer + 1
-    : editor.layers.length;
-  editor.layers = editor.layers.slice(0, keep);
-  editor.layers.push(op);
-  if (editor.layers.length > 8) editor.layers.shift();
-  editor.activeLayer = editor.layers.length - 1;
+  if (editor.layers.length >= 8) return false;
+  let at = editor.layers.length;
+  if (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length) at = editor.activeLayer + 1;
+  editor.layers.splice(at, 0, op);
+  editor.activeLayer = at;
   editor.sliderBase = null;
   editor.dragPrefix = null;
   const ids = new Set();
@@ -204,6 +205,7 @@ function addLayer(op) {
   syncLayerLimitUI();
   updateAnimeRoll();
   updateDims();
+  return true;
 }
 
 function hasPendingAdjust() {
@@ -905,7 +907,7 @@ function updateAnimeRoll() {
   const label = $("roll-label");
   const bf = $("roll-butterfly");
   if (active) {
-    if (label) label.textContent = "ролл";
+    if (label) label.textContent = "Ролл";
     if (bf) bf.classList.toggle("hidden", editor.layers.length > 0);
   } else if (bf) {
     bf.classList.add("hidden");
@@ -1127,9 +1129,11 @@ function selectText(id, focusInput) {
 }
 
 function startTextSession(t) {
+  if (editor.layers.length >= 8) return false;
   const layer = { type: "text", textIds: [t.id] };
   editor.textSession = layer;
   addLayer(layer);
+  return true;
 }
 
 function addTextToSession(t) {
@@ -1145,7 +1149,7 @@ function addTextToSession(t) {
 $("btn-editor-edit-text").addEventListener("click", () => {
   const t = createText(DEFAULT_TEXT);
   editor.texts.push(t);
-  startTextSession(t);
+  if (!startTextSession(t)) { editor.texts = editor.texts.filter((x) => x.id !== t.id); return; }
   editor.lastFontSize = t.fontSize;
   editor.lastFont = t.font;
   selectText(t.id, false);
@@ -1246,6 +1250,7 @@ $("editor-stroke").addEventListener("input", (e) => {
 });
 
 $("btn-editor-text-back").addEventListener("click", () => {
+  editor.editingLayerIndex = null;
   editor.textSession = null;
   $("editor-text-input").blur();
   editor.selectedId = null;
@@ -1271,6 +1276,8 @@ $("btn-editor-delete").addEventListener("click", () => {
 
 // ---------- Коррекция ----------
 $("btn-editor-adjust").addEventListener("click", () => {
+  editor.editingLayerIndex = null;
+  editor.formatEditIndex = null;
   editor.adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 };
   editor.sliderBase = buildComposite();
   editor.mode = "adjust";
@@ -1307,7 +1314,11 @@ $("btn-adjust-reset").addEventListener("click", () => {
 });
 
 $("btn-adjust-done").addEventListener("click", () => {
-  if (hasPendingAdjust()) {
+  if (editor.editingLayerIndex != null) {
+    const op = editor.layers[editor.editingLayerIndex];
+    if (op && op.type === "adjust") op.params = Object.assign({}, editor.adjust);
+    editor.editingLayerIndex = null;
+  } else if (hasPendingAdjust()) {
     addLayer({ type: "adjust", params: Object.assign({}, editor.adjust) });
     editor.adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 };
     syncAdjustUI();
@@ -1338,10 +1349,23 @@ function enterFormatCrop() {
 }
 
 function commitFormatAndExit() {
-  if (editor.pendingFormat.length) {
+  if (editor.formatEditIndex != null) {
+    const idx = editor.formatEditIndex;
+    if (editor.pendingFormat.length) {
+      editor.layers.splice(idx, 0, { type: "format", ops: editor.pendingFormat.slice() });
+      editor.activeLayer = idx;
+    } else {
+      editor.activeLayer = Math.min(idx, editor.layers.length - 1);
+      if (editor.activeLayer < 0) editor.activeLayer = -2;
+    }
+    editor.pendingFormat = [];
+    editor.formatEditIndex = null;
+    syncLayerLimitUI();
+  } else if (editor.pendingFormat.length) {
     addLayer({ type: "format", ops: editor.pendingFormat.slice() });
     editor.pendingFormat = [];
   }
+  editor.editingLayerIndex = null;
   editor.mode = null;
   editor.activeLayer = editor.layers.length - 1;
   editor.previewFrame = false;
@@ -1353,6 +1377,8 @@ function commitFormatAndExit() {
 }
 
 $("btn-editor-format").addEventListener("click", () => {
+  editor.editingLayerIndex = null;
+  editor.formatEditIndex = null;
   editor.mode = "format";
   editor.previewFrame = false;
   editor.stretchPreview = null;
@@ -1481,7 +1507,6 @@ $("btn-editor-layers").addEventListener("click", () => {
 
 $("btn-layers-done").addEventListener("click", () => {
   editor.mode = null;
-  editor.activeLayer = editor.layers.length ? editor.layers.length - 1 : -2;
   syncEditorUI();
   renderEditor();
 });
@@ -1505,19 +1530,44 @@ $("btn-layer-delete").addEventListener("click", () => {
 });
 
 $("btn-layer-insert").addEventListener("click", () => {
-  if (!editor.image) return;
-  if (editor.layers.length >= 8) return;
-  const at = editor.activeLayer >= 0 ? editor.activeLayer + 1 : 0;
-  editor.layers.splice(at, 0, { type: "empty" });
-  editor.activeLayer = at;
-  editor.sliderBase = null;
-  editor.dragPrefix = null;
-  syncLayerLimitUI();
-  renderLayersUI();
+  const idx = editor.activeLayer;
+  if (idx < 0 || idx >= editor.layers.length) return;
+  const op = editor.layers[idx];
+  editor.editingLayerIndex = idx;
+  if (op.type === "adjust") {
+    editor.adjust = Object.assign({}, op.params);
+    editor.mode = "adjust";
+    syncAdjustUI();
+    syncEditorUI();
+    renderEditor();
+  } else if (op.type === "effects") {
+    editor.effects = Object.assign({}, op.params);
+    editor.mode = "effects";
+    syncEffectsUI();
+    syncEditorUI();
+    renderEditor();
+  } else if (op.type === "text") {
+    const id = (op.textIds || [])[0];
+    if (id != null) selectText(id, false);
+  } else if (op.type === "format" || op.type === "stretch" || op.type === "crop" || op.type === "rotate" || op.type === "flip") {
+    editor.layers.splice(idx, 1);
+    editor.formatEditIndex = idx;
+    editor.activeLayer = idx - 1;
+    editor.pendingFormat = [];
+    editor.stretchPreview = null;
+    editor.crop = null;
+    editor.mode = "format";
+    syncLayerLimitUI();
+    syncFormatUI();
+    syncEditorUI();
+    renderEditor();
+  }
 });
 
 // ---------- Эффекты ----------
 $("btn-editor-effects").addEventListener("click", () => {
+  editor.editingLayerIndex = null;
+  editor.formatEditIndex = null;
   editor.effects = { aberration: 0, jpeg: 0, negative: false };
   editor.sliderBase = buildComposite();
   editor.mode = "effects";
@@ -1545,7 +1595,11 @@ $("btn-fx-reset").addEventListener("click", () => {
   renderEditor();
 });
 $("btn-fx-done").addEventListener("click", () => {
-  if (hasPendingEffects()) {
+  if (editor.editingLayerIndex != null) {
+    const op = editor.layers[editor.editingLayerIndex];
+    if (op && op.type === "effects") op.params = Object.assign({}, editor.effects);
+    editor.editingLayerIndex = null;
+  } else if (hasPendingEffects()) {
     addLayer({ type: "effects", params: Object.assign({}, editor.effects) });
     editor.effects = { aberration: 0, jpeg: 0, negative: false };
     syncEffectsUI();
@@ -3455,7 +3509,7 @@ async function rollAnime() {
     const blob = await fetchAnimeBlob(cat);
     loadImageIntoEditor(blob, cat);
   } catch (e) {
-    if (lbl) lbl.textContent = "ролл";
+    if (lbl) lbl.textContent = "Ролл";
   }
 }
 
@@ -3629,7 +3683,7 @@ async function rollNature() {
     const blob = await fetchNatureBlob(cat);
     loadImageIntoEditor(blob, null, cat);
   } catch (e) {
-    if (label) label.textContent = "ролл";
+    if (label) label.textContent = "Ролл";
   }
 }
 
@@ -3730,7 +3784,7 @@ async function rollCat() {
     const blob = await fetchCatBlob(cat);
     loadImageIntoEditor(blob, null, null, cat);
   } catch (e) {
-    if (label) label.textContent = "ролл";
+    if (label) label.textContent = "Ролл";
   }
 }
 
