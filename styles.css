@@ -566,9 +566,16 @@ body.kb-open .text-toolbar::after {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
 }
+.choose-col {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.choose-col .btn, .choose-col .choose-btn { width: 100%; }
 .welcome-buttons .choose-btn { min-width: 0; }
 .back-btn {
   position: fixed;
@@ -979,8 +986,8 @@ body.kb-open .kbd-shade { opacity: 1; }
 
 /* Размер картинки в шапке */
 .topbar-dims {
-  border: 1px solid #ff9ad0;
-  border-color: #ff9ad0;
+  border: 1px solid var(--accent);
+  border-color: var(--accent);
   border-left-width: 3px;
   border-right-width: 3px;
   position: absolute;
@@ -1025,4 +1032,4 @@ body.kb-open .kbd-shade { opacity: 1; }
   color: #80004a;
 }
 
-.cats-btn { margin-top: 8px; align-self: center; }
+
