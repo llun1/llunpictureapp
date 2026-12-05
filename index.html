@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Oswald:wght@600&family=Roboto+Condensed:wght@700&family=Montserrat:wght@700&family=Comic+Neue:wght@700&family=Lobster&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=1.10" />
+  <link rel="stylesheet" href="styles.css?v=1.11" />
 </head>
 <body class="dark">
 
@@ -39,7 +39,7 @@
           привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
           приложка чтобы шрифт импакт накладывать и еще приколы делать
         </p>
-        <div class="app-version">версия 1.10</div>
+        <div class="app-version">версия 1.11</div>
         <div class="orbit-wrap" id="orbit-wrap">
           <div class="orbit">
             <span class="orbit-heart" style="--a:0deg">♥</span>
@@ -52,6 +52,7 @@
             <span class="orbit-heart" style="--a:315deg">♥</span>
           </div>
           <label class="btn primary choose-btn" for="file-editor" id="btn-choose-center">Выбрать фото</label>
+        <button class="btn anime-open" id="btn-anime">использовать аниме тяночку</button>
         </div>
       </div>
     </div>
@@ -67,7 +68,8 @@
           <button class="btn" id="btn-editor-format">Формат</button>
         </div>
         <div class="row">
-          <label class="btn" for="file-editor">Заменить фото</label>
+          <label class="btn" for="file-editor" id="btn-replace-photo">Заменить фото</label>
+          <button class="btn hidden" id="btn-anime-roll">ролл картинки</button>
           <button class="btn" id="btn-editor-layers">Слои<span class="layers-butterfly hidden" id="layers-butterfly">ƸӜƷ</span></button>
         </div>
       </div>
@@ -262,8 +264,17 @@
     </div>
   </div>
 
+  <div class="anime-dialog hidden" id="anime-dialog">
+    <div class="anime-card">
+      <div class="anime-title">выбери тяночку ♥</div>
+      <div class="anime-grid" id="anime-grid"></div>
+      <div class="anime-status" id="anime-status"></div>
+      <button class="btn" id="anime-close">закрыть</button>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.10"></script>
+  <script src="app.js?v=1.11"></script>
 </body>
 </html>
