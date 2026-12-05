@@ -118,6 +118,7 @@ const editor = {
   stretchPreview: null,
   formatBefore: "original",
   pendingFormat: [],
+  lastFormatAction: null,
 };
 
 let uid = 1;
@@ -417,12 +418,12 @@ function randomizeTopbar() {
   const track = $("decor-track");
   if (!title || !track) return;
   const lineTop = makeDecorLine();
-  track.textContent = [lineTop, lineTop, lineTop, lineTop].join("   ");
+  track.textContent = [lineTop, lineTop, lineTop, lineTop].join("   ") + "   ";
   title.classList.add("animating");
   const bottom = $("decor-track-bottom");
   if (bottom) {
     const lineBottom = makeDecorLine();
-    bottom.textContent = [lineBottom, lineBottom, lineBottom, lineBottom].join("   ");
+    bottom.textContent = [lineBottom, lineBottom, lineBottom, lineBottom].join("   ") + "   ";
   }
 }
 
@@ -702,8 +703,8 @@ function drawTextSelection(W, H) {
   ].map((pt) => matApply(M, pt[0], pt[1]));
 
   editorCtx.save();
-  editorCtx.strokeStyle = "#ffffff";
-  editorCtx.globalAlpha = 0.8;
+  editorCtx.strokeStyle = "#ff9ad0";
+  editorCtx.globalAlpha = 0.95;
   editorCtx.lineWidth = 2;
   editorCtx.setLineDash([7, 5]);
   editorCtx.beginPath();
@@ -899,7 +900,6 @@ function loadImageIntoEditor(file) {
     applyFormat();
     syncEditorUI();
     syncLayerLimitUI();
-    randomizeTopbar();
   };
   img.onerror = () => URL.revokeObjectURL(url);
   img.src = url;
@@ -1164,11 +1164,27 @@ function enterFormatCrop() {
   renderCrop();
 }
 
+function commitFormatAndExit() {
+  if (editor.pendingFormat.length) {
+    addLayer({ type: "format", ops: editor.pendingFormat.slice() });
+    editor.pendingFormat = [];
+  }
+  editor.mode = null;
+  editor.activeLayer = editor.layers.length - 1;
+  editor.previewFrame = false;
+  editor.stretchPreview = null;
+  editor.crop = null;
+  editor.lastFormatAction = null;
+  syncEditorUI();
+  renderEditor();
+}
+
 $("btn-editor-format").addEventListener("click", () => {
   editor.mode = "format";
   editor.previewFrame = false;
   editor.stretchPreview = null;
   editor.pendingFormat = [];
+  editor.lastFormatAction = null;
   syncFormatUI();
   syncEditorUI();
   renderEditor();
@@ -1201,9 +1217,14 @@ bindFormatChips("#format-stretch-chips");
 bindFormatChips("#format-crop-chips");
 
 $("btn-format-stretch").addEventListener("click", () => {
+  if (editor.pendingFormat.length && editor.lastFormatAction === "stretch") {
+    commitFormatAndExit();
+    return;
+  }
   editor.mode = "format-stretch";
   editor.formatBefore = editor.format;
   editor.stretchPreview = null;
+  editor.lastFormatAction = "stretch";
   syncFormatUI();
   syncEditorUI();
   renderEditor();
@@ -1231,7 +1252,12 @@ $("btn-stretch-cancel").addEventListener("click", () => {
 });
 
 $("btn-format-crop").addEventListener("click", () => {
+  if (editor.pendingFormat.length && editor.lastFormatAction === "crop") {
+    commitFormatAndExit();
+    return;
+  }
   editor.formatBefore = editor.format;
+  editor.lastFormatAction = "crop";
   enterFormatCrop();
 });
 
@@ -1273,16 +1299,7 @@ $("btn-format-flip").addEventListener("click", () => {
 });
 
 $("btn-format-done").addEventListener("click", () => {
-  if (editor.pendingFormat.length) {
-    addLayer({ type: "format", ops: editor.pendingFormat.slice() });
-    editor.pendingFormat = [];
-  }
-  editor.mode = null;
-  editor.activeLayer = editor.layers.length - 1;
-  editor.previewFrame = false;
-  editor.stretchPreview = null;
-  syncEditorUI();
-  renderEditor();
+  commitFormatAndExit();
 });
 
 // ---------- Слои UI ----------
@@ -1636,9 +1653,12 @@ function dimsAfterOp(op, W, H) {
 function transformForOp(op, W, H) {
   if (op.type === "rotate") {
     const rad = ((op.deg || 90) * Math.PI) / 180;
-    const cx = W / 2, cy = H / 2;
-    const m = matMul(matTranslate(cx, cy), matMul(matRotate(rad), matTranslate(-cx, -cy)));
-    return { m: m, W: dimsAfterOp(op, W, H).W, H: dimsAfterOp(op, W, H).H };
+    const d = dimsAfterOp(op, W, H);
+    const m = matMul(
+      matTranslate(d.W / 2, d.H / 2),
+      matMul(matRotate(rad), matTranslate(-W / 2, -H / 2))
+    );
+    return { m: m, W: d.W, H: d.H };
   }
   if (op.type === "flip") {
     return { m: [-1, 0, 0, 1, W, 0], W: W, H: H };
