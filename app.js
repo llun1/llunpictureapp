@@ -114,6 +114,8 @@ const editor = {
   sliderBase: null,
   dragPrefix: null,
   placeholderPending: false,
+  stretchPreview: null,
+  formatBefore: "original",
 };
 
 let uid = 1;
@@ -133,6 +135,8 @@ function layerLabel(op) {
   if (op.type === "effects") return "Эффекты";
   if (op.type === "stretch") return "Растяжение";
   if (op.type === "crop") return "Обрезка";
+  if (op.type === "rotate") return "Поворот";
+  if (op.type === "flip") return "Отражение";
   return "Пустой слой";
 }
 
@@ -252,6 +256,29 @@ function copyCanvas(cv) {
   return c;
 }
 
+function rotateComposite(cv, deg) {
+  const swap = Math.abs(deg) % 180 === 90;
+  const c = document.createElement("canvas");
+  c.width = swap ? cv.height : cv.width;
+  c.height = swap ? cv.width : cv.height;
+  const ctx = c.getContext("2d");
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate((deg * Math.PI) / 180);
+  ctx.drawImage(cv, -cv.width / 2, -cv.height / 2);
+  return c;
+}
+
+function flipComposite(cv) {
+  const c = document.createElement("canvas");
+  c.width = cv.width;
+  c.height = cv.height;
+  const ctx = c.getContext("2d");
+  ctx.translate(cv.width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(cv, 0, 0);
+  return c;
+}
+
 function applyOpToCanvas(cv, op) {
   const ctx = cv.getContext("2d");
   if (op.type === "text") {
@@ -273,10 +300,16 @@ function applyOpToCanvas(cv, op) {
   if (op.type === "crop") {
     return cropComposite(cv, op.rect);
   }
+  if (op.type === "rotate") {
+    return rotateComposite(cv, op.deg || 90);
+  }
+  if (op.type === "flip") {
+    return flipComposite(cv);
+  }
   return cv;
 }
 
-function buildComposite(limit, capOverride) {
+function buildComposite(limit, capOverride, skipHeavy) {
   const srcW = editor.image.naturalWidth || editor.image.width;
   const srcH = editor.image.naturalHeight || editor.image.height;
   const cap = Math.min(1, (capOverride || WORK_MAX) / Math.max(srcW, srcH));
@@ -290,7 +323,9 @@ function buildComposite(limit, capOverride) {
 
   const end = limit == null ? editor.layers.length - 1 : limit;
   for (let i = 0; i <= end && i < editor.layers.length; i++) {
-    cv = applyOpToCanvas(cv, editor.layers[i]);
+    const op = editor.layers[i];
+    if (skipHeavy && (op.type === "adjust" || op.type === "effects")) continue;
+    cv = applyOpToCanvas(cv, op);
   }
 
   ctx = cv.getContext("2d");
@@ -649,22 +684,26 @@ function renderEditor() {
 
   // Быстрый путь: перетаскивание текста — рисуем кэш префикса + двигаемый текст,
   // не пересобирая тяжёлые слои на каждом кадре.
+  if (editor.mode === "format-crop" && editor.crop) {
+    renderCrop();
+    return;
+  }
+
+  if (editor.mode === "format-stretch" && editor.stretchPreview) {
+    let cv = buildComposite();
+    cv = stretchComposite(cv, editor.stretchPreview);
+    editorCanvas.width = cv.width;
+    editorCanvas.height = cv.height;
+    editorCtx.clearRect(0, 0, cv.width, cv.height);
+    editorCtx.drawImage(cv, 0, 0);
+    return;
+  }
+
   if (editor.dragging) {
     const limit = (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length)
       ? editor.activeLayer
       : editor.layers.length - 1;
-    let cv;
-    const dp = editor.dragPrefix;
-    if (dp && dp.canvas) {
-      cv = copyCanvas(dp.canvas);
-      const t = editor.texts.find((x) => x.id === editor.selectedId);
-      if (t) renderText(cv.getContext("2d"), t, cv.width, cv.height);
-      for (let i = dp.index + 1; i <= limit; i++) {
-        cv = applyOpToCanvas(cv, editor.layers[i]);
-      }
-    } else {
-      cv = buildComposite(limit, DRAG_MAX);
-    }
+    const cv = buildComposite(limit, WORK_MAX, true);
     editorCanvas.width = cv.width;
     editorCanvas.height = cv.height;
     editorCtx.clearRect(0, 0, cv.width, cv.height);
@@ -734,6 +773,8 @@ function syncEditorUI() {
   toggle("editor-main", has && !m);
   toggle("editor-adjust", has && m === "adjust");
   toggle("editor-format", has && m === "format");
+  toggle("format-stretch-panel", has && m === "format-stretch");
+  toggle("format-crop-panel", has && m === "format-crop");
   toggle("editor-effects", has && m === "effects");
   toggle("editor-layers", has && m === "layers");
   toggle("editor-crop", has && m === "crop");
@@ -753,11 +794,9 @@ function syncAdjustUI() {
 }
 
 function syncFormatUI() {
-  document.querySelectorAll("#format-chips .chip").forEach((c) => {
-    c.classList.toggle("active", c.dataset.format === editor.format);
+  document.querySelectorAll("#format-stretch-chips .chip, #format-crop-chips .chip").forEach((chip) => {
+    chip.classList.toggle("active", chip.dataset.format === editor.format);
   });
-  $("btn-fit-stretch").classList.toggle("active", editor.fit !== "crop");
-  $("btn-fit-crop").classList.toggle("active", editor.fit === "crop");
 }
 
 function syncEffectsUI() {
@@ -1075,46 +1114,125 @@ $("btn-adjust-done").addEventListener("click", () => {
 });
 
 // ---------- Формат ----------
+function enterFormatCrop() {
+  const base = buildComposite();
+  editor.mode = "format-crop";
+  editorCanvas.width = base.width;
+  editorCanvas.height = base.height;
+  editor.crop = {
+    rect: initialCropRect(base.width, base.height, null),
+    ratio: null,
+    action: null,
+    startRect: null,
+    startPoint: null,
+    base: base,
+  };
+  syncFormatUI();
+  syncEditorUI();
+  renderCrop();
+}
+
 $("btn-editor-format").addEventListener("click", () => {
   editor.mode = "format";
-  editor.previewFrame = true;
+  editor.previewFrame = false;
+  editor.stretchPreview = null;
   syncFormatUI();
   syncEditorUI();
   renderEditor();
 });
 
-document.querySelectorAll("#format-chips .chip").forEach((chip) => {
-  chip.addEventListener("click", () => {
-    editor.format = chip.dataset.format;
-    editor.previewFrame = true;
-    syncFormatUI();
-    renderEditor();
+function bindFormatChips(selector) {
+  document.querySelectorAll(selector + " .chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const fmt = chip.dataset.format;
+      editor.format = fmt;
+      syncFormatUI();
+      if (editor.mode === "format-stretch") {
+        editor.stretchPreview = fmt;
+        renderEditor();
+      } else if (editor.mode === "format-crop" && editor.crop) {
+        let ratio = null;
+        if (fmt === "original") ratio = editor.crop.base.width / editor.crop.base.height;
+        else if (fmt !== "free") {
+          const parts = fmt.split(":");
+          ratio = Number(parts[0]) / Number(parts[1]);
+        }
+        editor.crop.ratio = ratio;
+        editor.crop.rect = initialCropRect(editor.crop.base.width, editor.crop.base.height, ratio);
+        renderCrop();
+      }
+    });
   });
-});
+}
+bindFormatChips("#format-stretch-chips");
+bindFormatChips("#format-crop-chips");
 
-$("btn-fit-stretch").addEventListener("click", () => {
-  editor.fit = "stretch";
-  editor.crop = null;
-  editor.previewFrame = false;
-  if (editor.format !== "original" && editor.format !== "free") {
-    addLayer({ type: "stretch", format: editor.format });
-  }
+$("btn-format-stretch").addEventListener("click", () => {
+  editor.mode = "format-stretch";
+  editor.formatBefore = editor.format;
+  editor.stretchPreview = null;
   syncFormatUI();
-  renderEditor();
   syncEditorUI();
+  renderEditor();
 });
 
-$("btn-fit-crop").addEventListener("click", () => {
-  editor.fit = "crop";
-  editor.previewFrame = false;
+$("btn-stretch-apply").addEventListener("click", () => {
+  const fmt = editor.stretchPreview || editor.format;
+  if (fmt && fmt !== "original" && fmt !== "free") {
+    addLayer({ type: "stretch", format: fmt });
+  }
+  editor.mode = "format";
+  editor.stretchPreview = null;
   syncFormatUI();
-  enterCropMode();
+  syncEditorUI();
+  renderEditor();
+});
+
+$("btn-stretch-cancel").addEventListener("click", () => {
+  editor.format = editor.formatBefore || "original";
+  editor.stretchPreview = null;
+  editor.mode = "format";
+  syncFormatUI();
+  syncEditorUI();
+  renderEditor();
+});
+
+$("btn-format-crop").addEventListener("click", () => {
+  editor.formatBefore = editor.format;
+  enterFormatCrop();
+});
+
+$("btn-crop-cancel2").addEventListener("click", () => {
+  editor.format = editor.formatBefore || "original";
+  editor.mode = "format";
+  editor.crop = null;
+  syncFormatUI();
+  syncEditorUI();
+  renderEditor();
+});
+
+$("btn-crop-apply2").addEventListener("click", () => {
+  applyCrop();
+});
+
+$("btn-format-rotate-left").addEventListener("click", () => {
+  addLayer({ type: "rotate", deg: -90 });
+  renderEditor();
+});
+$("btn-format-rotate-right").addEventListener("click", () => {
+  addLayer({ type: "rotate", deg: 90 });
+  renderEditor();
+});
+$("btn-format-flip").addEventListener("click", () => {
+  addLayer({ type: "flip" });
+  renderEditor();
 });
 
 $("btn-format-done").addEventListener("click", () => {
   editor.mode = null;
-  editor.previewFrame = false;
   editor.activeLayer = editor.layers.length - 1;
+  editor.previewFrame = false;
+  editor.stretchPreview = null;
   syncEditorUI();
   renderEditor();
 });
@@ -1429,7 +1547,7 @@ function lockVerticalSwipe(lock) {
 }
 
 editorCanvas.addEventListener("pointerdown", (e) => {
-  if (editor.mode === "crop") { handleCropDown(e); return; }
+  if (editor.mode === "crop" || editor.mode === "format-crop") { handleCropDown(e); return; }
   // Выход из режимов — только кнопкой «Готово»; тап по фото не переключает режимы
   if (editor.mode !== null && editor.mode !== "text") return;
   if (!editor.image) return;
@@ -1442,8 +1560,6 @@ editorCanvas.addEventListener("pointerdown", (e) => {
     if (editor.mode === "text" && document.activeElement === textInputEl) {
       setTimeout(() => textInputEl.focus({ preventScroll: true }), 0);
     }
-    const idx = editor.layers.findIndex((l) => l.type === "text" && l.textId === hit.id);
-    editor.dragPrefix = idx >= 0 ? { canvas: buildComposite(idx - 1, DRAG_MAX), index: idx } : null;
     editor.dragging = true;
     editor.dragStart = {
       px: p.x, py: p.y, tx: hit.x, ty: hit.y,
@@ -1453,7 +1569,7 @@ editorCanvas.addEventListener("pointerdown", (e) => {
 });
 
 editorCanvas.addEventListener("pointermove", (e) => {
-  if (editor.mode === "crop") { handleCropMove(e); return; }
+  if (editor.mode === "crop" || editor.mode === "format-crop") { handleCropMove(e); return; }
   if (!editor.dragging || editor.selectedId == null) return;
   const t = editor.texts.find((x) => x.id === editor.selectedId);
   if (!t) return;

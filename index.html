@@ -39,7 +39,7 @@
           привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
           приложка чтобы шрифт импакт накладывать и еще приколы делать
         </p>
-        <div class="app-version">версия 1.4</div>
+        <div class="app-version">версия 1.5</div>
         <div class="orbit-wrap" id="orbit-wrap">
           <div class="orbit">
             <span class="orbit-heart" style="--a:0deg">♥</span>
@@ -114,7 +114,22 @@
       </div>
 
       <div class="stack hidden" id="editor-format">
-        <div class="chips" id="format-chips">
+        <div class="row">
+          <button class="btn" id="btn-format-stretch">Растянуть</button>
+          <button class="btn" id="btn-format-crop">Обрезать</button>
+        </div>
+        <div class="row">
+          <button class="btn" id="btn-format-rotate-left">Поворот влево</button>
+          <button class="btn" id="btn-format-flip">Отразить</button>
+          <button class="btn" id="btn-format-rotate-right">Поворот вправо</button>
+        </div>
+        <div class="row">
+          <button class="btn primary" id="btn-format-done">Готово</button>
+        </div>
+      </div>
+
+      <div class="stack hidden" id="format-stretch-panel">
+        <div class="chips" id="format-stretch-chips">
           <button class="chip active" data-format="original">Оригинал</button>
           <button class="chip" data-format="1:1">1:1</button>
           <button class="chip" data-format="4:5">4:5</button>
@@ -122,14 +137,26 @@
           <button class="chip" data-format="16:9">16:9</button>
           <button class="chip" data-format="4:3">4:3</button>
           <button class="chip" data-format="3:4">3:4</button>
-          <button class="chip" data-format="free">Свободно</button>
         </div>
         <div class="row">
-          <button class="btn active" id="btn-fit-stretch">Растянуть</button>
-          <button class="btn" id="btn-fit-crop">Обрезать</button>
+          <button class="btn primary" id="btn-stretch-apply">Растянуть</button>
+          <button class="btn" id="btn-stretch-cancel">Отмена</button>
+        </div>
+      </div>
+
+      <div class="stack hidden" id="format-crop-panel">
+        <div class="chips" id="format-crop-chips">
+          <button class="chip active" data-format="original">Оригинал</button>
+          <button class="chip" data-format="1:1">1:1</button>
+          <button class="chip" data-format="4:5">4:5</button>
+          <button class="chip" data-format="9:16">9:16</button>
+          <button class="chip" data-format="16:9">16:9</button>
+          <button class="chip" data-format="4:3">4:3</button>
+          <button class="chip" data-format="3:4">3:4</button>
         </div>
         <div class="row">
-          <button class="btn primary" id="btn-format-done">Готово</button>
+          <button class="btn" id="btn-crop-cancel2">Отмена</button>
+          <button class="btn primary" id="btn-crop-apply2">Обрезать</button>
         </div>
       </div>
 

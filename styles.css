@@ -830,3 +830,20 @@ body.kb-open .kbd-shade { opacity: 1; }
   pointer-events: none;
   animation: bflyFlap 0.6s ease-in-out infinite alternate, hintBlink 1.8s ease-in-out infinite;
 }
+
+/* Бабочки на кнопках: ярко-розовые, справа от подписи, тонкие */
+.type-butterfly,
+.layers-butterfly {
+  position: static !important;
+  top: auto !important;
+  right: auto !important;
+  margin-left: 6px;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--accent) !important;
+  font-weight: 300;
+  font-family: "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+  letter-spacing: 0;
+  pointer-events: none;
+  animation: bflyFlap 0.6s ease-in-out infinite alternate, hintBlink 1.8s ease-in-out infinite;
+}
