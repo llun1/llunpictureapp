@@ -13,11 +13,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Oswald:wght@600&family=Roboto+Condensed:wght@700&family=Montserrat:wght@700&family=Comic+Neue:wght@700&family=Lobster&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=1.11" />
+  <link rel="stylesheet" href="styles.css?v=1.12" />
 </head>
 <body class="dark">
 
   <!-- ======================= РЕДАКТОР ======================= -->
+  <button class="btn back-btn hidden" id="btn-back" type="button">←</button>
+
   <div id="screen-editor" class="screen active">
     <div class="topbar">
       <div class="topbar-title" id="topbar-decor"><div class="decor-track" id="decor-track"></div></div>
@@ -39,7 +41,7 @@
           привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
           приложка чтобы шрифт импакт накладывать и еще приколы делать
         </p>
-        <div class="app-version">версия 1.11</div>
+        <div class="app-version">версия 1.12</div>
         <div class="orbit-wrap" id="orbit-wrap">
           <div class="orbit">
             <span class="orbit-heart" style="--a:0deg">♥</span>
@@ -51,8 +53,10 @@
             <span class="orbit-heart" style="--a:270deg">♥</span>
             <span class="orbit-heart" style="--a:315deg">♥</span>
           </div>
-          <label class="btn primary choose-btn" for="file-editor" id="btn-choose-center">Выбрать фото</label>
-        <button class="btn anime-open" id="btn-anime">использовать аниме тяночку</button>
+          <div class="welcome-buttons">
+            <label class="btn primary choose-btn" for="file-editor" id="btn-choose-center">Выбрать фото</label>
+            <button class="btn" id="btn-anime">аниме &lt;2</button>
+          </div>
         </div>
       </div>
     </div>
@@ -69,7 +73,7 @@
         </div>
         <div class="row">
           <label class="btn" for="file-editor" id="btn-replace-photo">Заменить фото</label>
-          <button class="btn hidden" id="btn-anime-roll">ролл картинки</button>
+          <button class="btn hidden" id="btn-anime-roll"><span id="roll-label">ролл</span><span class="roll-butterfly hidden" id="roll-butterfly">ƸӜƷ</span></button>
           <button class="btn" id="btn-editor-layers">Слои<span class="layers-butterfly hidden" id="layers-butterfly">ƸӜƷ</span></button>
         </div>
       </div>
@@ -275,6 +279,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.11"></script>
+  <script src="app.js?v=1.12"></script>
 </body>
 </html>

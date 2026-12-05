@@ -875,8 +875,14 @@ function updateAnimeRoll() {
   const anime = !!editor.animeMode;
   roll.classList.toggle("hidden", !anime);
   rep.classList.toggle("hidden", anime);
+  const label = $("roll-label");
+  const bf = $("roll-butterfly");
   if (anime) {
-    roll.textContent = editor.layers.length ? "вернуться к выбору картинки" : "ролл картинки";
+    const edited = editor.layers.length > 0;
+    if (label) label.textContent = edited ? "вернуться к выбору картинки" : "ролл";
+    if (bf) bf.classList.toggle("hidden", edited);
+  } else if (bf) {
+    bf.classList.add("hidden");
   }
 }
 
@@ -897,6 +903,7 @@ function syncEditorUI() {
   toggle("bottom-bar", !has);
   $("editor-empty").classList.toggle("hidden", has);
   editorCanvas.classList.toggle("hidden", !has);
+  toggle("btn-back", has);
   updateAnimeRoll();
 }
 
@@ -2156,12 +2163,13 @@ async function rollAnime() {
     loadImageIntoEditor(blob, cat);
     return;
   }
-  roll.textContent = "загружаю…";
+  const lbl = $("roll-label");
+  if (lbl) lbl.textContent = "загружаю…";
   try {
     const blob = await fetchAnimeBlob(cat);
     loadImageIntoEditor(blob, cat);
   } catch (e) {
-    roll.textContent = "ролл картинки";
+    if (lbl) lbl.textContent = "ролл";
   }
 }
 
@@ -2239,6 +2247,13 @@ $("btn-anime-roll").addEventListener("click", () => {
   } else {
     rollAnime();
   }
+});
+
+$("btn-back").addEventListener("click", () => {
+  if (editor.layers.length > 0) {
+    if (!window.confirm("точно вернуться?")) return;
+  }
+  resetToWelcome();
 });
 
 // ---------- Сохранение ----------
