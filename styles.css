@@ -992,9 +992,10 @@ body.kb-open .kbd-shade { opacity: 1; }
   transform: translateY(-50%);
   z-index: 3;
   padding: 2px 8px;
-  background: #000000;
-  border: 2px solid var(--accent);
-  color: #ff9ad0;
+  background: linear-gradient(#ff6b9d, #c2185b);
+  border: 2px solid;
+  border-color: #ffd6ef #80004a #80004a #ffd6ef;
+  color: #ffffff;
   font-family: "Courier New", Courier, monospace;
   font-size: 12px;
   font-weight: bold;
@@ -1002,7 +1003,6 @@ body.kb-open .kbd-shade { opacity: 1; }
   line-height: 15px;
   white-space: nowrap;
   pointer-events: none;
-  box-shadow: inset 0 0 0 1px #000000;
 }
 
 /* Web 1.0 подтверждение */

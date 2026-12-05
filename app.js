@@ -2154,13 +2154,100 @@ if (window.visualViewport) {
 
 
 // ---------- Аниме-тяночки ----------
+const NSFW_URLS = {
+  explicit: [
+    "https://cdn.nekosapi.com/nekos-api/images/original/18384dbf-0a25-426e-8980-ede53d0894d1.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/16425716-375d-468c-afcf-6a526f7546eb.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/12764b68-0f5f-4ee0-b54a-a0330611997e.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/df270b70-543d-4ab9-a998-9fe178f1473f.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/04b0f1b5-6c07-44a6-aeb4-325b092465bb.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/f574815f-2824-425e-8731-5423fa6de240.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/52086c70-db0e-4fa8-ad4d-bfbfe80e63b6.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/7af879aa-c560-4717-99fd-845ec9306d5f.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/3d0420b9-cdd4-4176-b19f-5171367b0052.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/db694795-9931-4084-9477-690103d469bd.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/c282205f-e4f2-48ad-9de3-e290e7c043ca.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/8f72d84a-3b5f-4cc2-97e1-cc2bfb8207f2.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/237c7809-f3a3-4170-8e2b-59809e542f45.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/b9d91bef-ad5d-41d2-8cde-0e6830af5393.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/dacd44be-e4ae-40af-acc8-0c151da3888a.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/f1ee220d-4bda-48e1-9d09-e9c1752915f7.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/73b518e7-2807-4bcc-8de7-fd059cc5bbf4.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/c73de1cb-dadf-42b1-8289-ff2837313dfb.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/2e8501bc-3caa-482a-9ca8-3d3bfcb262be.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/cc44dac8-35db-43da-8c07-f993ec697edf.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/43f296b8-8647-4009-b336-c5d7046133dc.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/0518c5c2-5299-42ee-8fc6-8afb3722a616.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/63e05d57-1efc-4157-b19e-5f439d8c6830.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/6b483fcc-b82a-44b3-a23e-71e948c767ea.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/778f5aa1-db82-40cb-98f1-848f0e79f252.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/158c5499-032d-4ae4-94d5-e9496504fa77.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/905bdebb-f4c0-4b00-a4f4-28a5d485efb6.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/8dbaa627-6153-4d05-8369-44b70cf8654e.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/7c7f2c72-0c2d-4a84-a171-f0f056cf719c.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/153a0cc4-3e26-4cb2-ab36-fea29909468c.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/0daf588a-7113-4f4c-8e91-69692b402cd9.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/34221933-7f5b-4c88-8af1-226c91861b7a.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/5d9d784e-d618-406e-a312-e93f0ea86981.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/1b0d74d2-fb3a-4250-83a4-295fe2cabb72.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/0dc5cb34-9e33-4f3a-bf43-32303051b381.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/dcf6db8d-16a2-4cd7-9e61-52da2d90e1ef.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/f5579af8-7345-4725-aa4f-b57273b7724c.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/b40bc255-1dac-492f-899d-1e8c5f43141c.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/b04d64cb-5a38-44a4-b558-6b97f5984c30.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/7eb64012-8d80-4ee5-b9d1-300a92693d68.webp",
+  ],
+  suggestive: [
+    "https://cdn.nekosapi.com/nekos-api/images/original/7cdf826e-1c39-4242-9569-c5850e0e4e0e.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/85dedbcb-9cea-45c8-8334-b816ed54ad62.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/90450c8b-a092-45e6-83c2-8472148ad632.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/499ed3c2-b569-4d9f-98a1-df1816d1cdf1.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/b8496821-9adb-49d7-96e9-007ab906f8d7.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/9e989122-383e-429b-acc2-1ebd50c1d5e8.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/f6675543-16d2-415f-a345-dd4731761fb9.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/6dff3db9-622b-4aa8-8c95-494b8db36726.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/daa77af7-31c9-4f1b-a6e2-e7bafa9d8f14.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/6b85b328-bed4-4d74-a820-c7f724464a1b.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/4a392bfd-c178-484b-9530-cfcff3e10010.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/5e979de0-91b3-4327-9407-18a61025d599.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/3ecf5171-879a-4dcf-b3f9-8c659979aecc.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/3a5cd4cb-e67c-4f95-9d3c-a864bb1d6d44.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/9c164d51-99e4-47b1-949f-10da4e0c503a.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/b11e7e65-a964-4c5a-a90a-cd37020cadde.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/43ef71cb-800f-46a9-8738-d967cda16d14.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/cf82da1e-9e1d-405f-9dea-0cc982f1ea4b.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/339ec7ac-1570-4d7e-90c6-8c83388a87d2.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/11c42b3e-2e60-40ce-abbc-806bc52642b8.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/b851ee3e-f2fe-4488-a18a-5186ca8fb3b8.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/431d41e6-7772-4e26-9947-c35bea4a5a95.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/aa121504-347e-4e50-b22e-2f60b80498c5.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/16e6a830-bd35-4028-954d-c67a407994b1.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/735ce816-c946-428c-b329-d90c0b79e95f.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/3440bb6f-e73e-4d5e-94e5-5fdf3818738a.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/4f92ff0c-fc6f-45d3-b88f-1b6a149c31c2.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/3e2f250b-9788-4529-99e0-3eec8a1c8c33.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/d75fe279-ba88-4af6-a149-7170b0ea3b4f.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/964388af-025b-4adb-8400-769894118a25.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/85fe7ce8-32b1-4b32-8bf8-3b54ae0efef5.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/21db03bd-09d1-4d64-ae49-95cc490d4d17.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/697c85e5-a85c-416b-a606-9937a07d49b9.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/644d8e98-9b8b-4b35-93c9-092462390f38.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/9f3799a3-0579-485c-8861-5b629ad6f200.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/2083d6a5-4f15-4588-95b5-b5a7c8a43408.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/22a9c9fe-2b2c-4953-8610-4acfc2d84747.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/ed834187-099c-4739-a22c-285b9a556af3.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/1e76f064-1f8b-47af-b2e1-3b1820578943.webp",
+    "https://cdn.nekosapi.com/nekos-api/images/original/5d4e5992-dd8b-40bd-a6e1-021c25a20da9.webp",
+  ],
+};
+
 const ANIME_CATS = [
   { id: "neko", label: "неко", tag: "neko", src: "best" },
   { id: "waifu", label: "тян", tag: "waifu", src: "best" },
   { id: "kitsune", label: "кицунэ", tag: "kitsune", src: "best" },
   { id: "mix", label: "SFW фото", tag: "mix", src: "best" },
-  { id: "nsfw_e", label: "NSFW explicit", tag: "rating:explicit", src: "danbooru", nsfw: true },
-  { id: "nsfw_q", label: "NSFW questionable", tag: "rating:questionable", src: "danbooru", nsfw: true },
+  { id: "nsfw_e", label: "NSFW explicit", tag: "explicit", src: "static", nsfw: true },
+  { id: "nsfw_q", label: "NSFW suggestive", tag: "suggestive", src: "static", nsfw: true },
 ];
 
 async function fetchAnimeOnce(catId) {
@@ -2180,13 +2267,13 @@ async function fetchAnimeOnce(catId) {
     if (!imgRes.ok) throw new Error("proxy");
     return await imgRes.blob();
   }
-  const tags = cat.tag + " score:>20";
-  const api = "https://danbooru.donmai.us/posts.json?tags=" + encodeURIComponent(tags) + "&limit=100";
-  const arr = await fetch(api, { cache: "no-store" }).then((r) => r.json());
-  const files = (arr || []).filter((p) => p.file_url && p.image_width >= 800 && p.image_height >= 800);
-  if (!files.length) throw new Error("empty");
-  const pick = files[Math.floor(Math.random() * files.length)];
-  const proxy = "https://images.weserv.nl/?url=" + encodeURIComponent(pick.file_url.replace(/^https?:\/\//, "")) + "&w=1600";
+  const list = NSFW_URLS[cat.tag] || NSFW_URLS.explicit;
+  const url = list[Math.floor(Math.random() * list.length)];
+  try {
+    const direct = await fetch(url, { cache: "force-cache" });
+    if (direct.ok) return await direct.blob();
+  } catch (e) { /* proxy fallback */ }
+  const proxy = "https://images.weserv.nl/?url=" + encodeURIComponent(url.replace(/^https?:\/\//, "")) + "&w=1600";
   const imgRes = await fetch(proxy, { cache: "force-cache" });
   if (!imgRes.ok) throw new Error("proxy");
   return await imgRes.blob();
