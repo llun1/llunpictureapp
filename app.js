@@ -122,9 +122,11 @@ const editor = {
   textSession: null,
   lastTapId: null,
   lastTapTime: 0,
+  compareOriginal: false,
 };
 
 let uid = 1;
+let longPressTimer = null;
 function newText(text) {
   return {
     id: uid++, text: text, x: 0.5, y: 0.5,
@@ -165,7 +167,7 @@ function syncLayerLimitUI() {
   }
   const del = $("btn-layer-delete");
   if (del) {
-    const empty = editor.layers.length === 0;
+    const empty = editor.layers.length === 0 || editor.activeLayer === -2;
     del.disabled = empty;
     del.classList.toggle("disabled", empty);
   }
@@ -326,7 +328,7 @@ function applyOpToCanvas(cv, op) {
   return cv;
 }
 
-function buildComposite(limit, capOverride, skipHeavy) {
+function buildComposite(limit, capOverride, skipHeavy, onlyFormat) {
   const srcW = editor.image.naturalWidth || editor.image.width;
   const srcH = editor.image.naturalHeight || editor.image.height;
   const cap = Math.min(1, (capOverride || WORK_MAX) / Math.max(srcW, srcH));
@@ -341,15 +343,16 @@ function buildComposite(limit, capOverride, skipHeavy) {
   const end = limit == null ? editor.layers.length - 1 : limit;
   for (let i = 0; i <= end && i < editor.layers.length; i++) {
     const op = editor.layers[i];
+    if (onlyFormat && ["text", "adjust", "effects", "empty"].indexOf(op.type) !== -1) continue;
     if (skipHeavy && (op.type === "adjust" || op.type === "effects")) continue;
     cv = applyOpToCanvas(cv, op);
   }
 
   ctx = cv.getContext("2d");
-  if (editor.mode === "adjust" && hasPendingAdjust()) {
+  if (!onlyFormat && editor.mode === "adjust" && hasPendingAdjust()) {
     applyAdjustTo(ctx, cv.width, cv.height, editor.adjust);
   }
-  if (editor.mode === "effects" && hasPendingEffects()) {
+  if (!onlyFormat && editor.mode === "effects" && hasPendingEffects()) {
     applyEffectsTo(ctx, cv.width, cv.height, editor.effects);
   }
   for (let i = 0; i < editor.pendingFormat.length; i++) {
@@ -358,32 +361,52 @@ function buildComposite(limit, capOverride, skipHeavy) {
   return cv;
 }
 
+function previewLimit() {
+  if (editor.activeLayer === -2) return -1;
+  if (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length) return editor.activeLayer;
+  return editor.layers.length - 1;
+}
+
 function renderLayersUI() {
   const wrap = $("layer-squares");
   if (!wrap) return;
   wrap.innerHTML = "";
-  const active = editor.activeLayer >= 0 ? editor.activeLayer : editor.layers.length - 1;
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 9; i++) {
     const d = document.createElement("div");
     d.className = "layer-square";
-    if (i < editor.layers.length) d.classList.add("filled");
-    if (i === active && i < editor.layers.length) d.classList.add("current");
-    d.addEventListener("click", () => {
-      if (i >= editor.layers.length) return;
-      editor.activeLayer = i;
-      renderEditor();
-      renderLayersUI();
-    });
+    if (i === 0) {
+      d.classList.add("filled");
+      d.classList.add("base");
+      if (editor.activeLayer === -2) d.classList.add("current");
+      d.addEventListener("click", () => {
+        editor.activeLayer = -2;
+        renderEditor();
+        renderLayersUI();
+      });
+    } else {
+      const opIndex = i - 1;
+      if (opIndex < editor.layers.length) d.classList.add("filled");
+      if (editor.activeLayer === opIndex && opIndex < editor.layers.length) d.classList.add("current");
+      d.addEventListener("click", () => {
+        if (opIndex >= editor.layers.length) return;
+        editor.activeLayer = opIndex;
+        renderEditor();
+        renderLayersUI();
+      });
+    }
     wrap.appendChild(d);
   }
   const name = $("layer-name");
   if (name) {
-    if (active >= 0 && editor.layers[active]) {
-      name.textContent = "Слой " + (active + 1) + " — " + layerLabel(editor.layers[active]);
+    if (editor.activeLayer === -2) {
+      name.textContent = "Фон";
+    } else if (editor.activeLayer >= 0 && editor.layers[editor.activeLayer]) {
+      name.textContent = "Слой " + (editor.activeLayer + 1) + " — " + layerLabel(editor.layers[editor.activeLayer]);
     } else {
-      name.textContent = "Слоёв пока нет";
+      name.textContent = "Фон";
     }
   }
+  syncLayerLimitUI();
 }
 
 // ---------- Навигация ----------
@@ -505,7 +528,7 @@ function textMetrics(ctx, item, W, H) {
   const cy = item.y * H;
   const align = item.align || "center";
   const left = align === "left" ? item.x * W : (align === "right" ? item.x * W - w : item.x * W - w / 2);
-  return { cx: item.x * W, cy: cy, w: w, h: h, left: left, top: cy - h / 2, fontSize, lineH, lines };
+  return { cx: item.x * W, cy: cy, w: w, h: h, left: left, top: cy - h / 2 + fontSize * 0.07, fontSize, lineH, lines };
 }
 
 function wrapText(ctx, text, maxWidth) {
@@ -711,9 +734,7 @@ function drawTextSelection(W, H) {
   if (editor.selectedId == null) return;
   const sel = editor.texts.find((t) => t.id === editor.selectedId);
   if (!sel) return;
-  const limit = (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length)
-    ? editor.activeLayer
-    : editor.layers.length - 1;
+  const limit = previewLimit();
   const li = editor.layers.findIndex((l) => l.type === "text" && (l.textIds || []).indexOf(sel.id) !== -1);
 
   let m;
@@ -749,6 +770,15 @@ function drawTextSelection(W, H) {
 
 function renderEditor() {
   if (!editor.image) return;
+
+  if (editor.compareOriginal) {
+    const cv = buildComposite(editor.layers.length - 1, WORK_MAX, false, true);
+    editorCanvas.width = cv.width;
+    editorCanvas.height = cv.height;
+    editorCtx.clearRect(0, 0, cv.width, cv.height);
+    editorCtx.drawImage(cv, 0, 0);
+    return;
+  }
 
   // Быстрый путь: перетаскивание текста — рисуем кэш префикса + двигаемый текст,
   // не пересобирая тяжёлые слои на каждом кадре.
@@ -797,9 +827,7 @@ function renderEditor() {
     return;
   }
 
-  const limit = (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length)
-    ? editor.activeLayer
-    : editor.layers.length - 1;
+  const limit = previewLimit();
   const cv = buildComposite(limit);
 
   editorCanvas.width = cv.width;
@@ -981,6 +1009,8 @@ function syncTextStyleUI(t) {
 function selectText(id, focusInput) {
   editor.selectedId = id;
   editor.mode = "text";
+  const li = editor.layers.findIndex((l) => l.type === "text" && (l.textIds || []).indexOf(id) !== -1);
+  editor.textSession = li >= 0 ? editor.layers[li] : null;
   const t = editor.texts.find((x) => x.id === id);
   if (t) {
     $("editor-text-input").value = t.text;
@@ -1346,7 +1376,7 @@ $("btn-format-done").addEventListener("click", () => {
 // ---------- Слои UI ----------
 $("btn-editor-layers").addEventListener("click", () => {
   editor.mode = "layers";
-  editor.activeLayer = editor.layers.length - 1;
+  editor.activeLayer = editor.layers.length ? editor.layers.length - 1 : -2;
   syncEditorUI();
   syncLayerLimitUI();
   renderLayersUI();
@@ -1355,12 +1385,13 @@ $("btn-editor-layers").addEventListener("click", () => {
 
 $("btn-layers-done").addEventListener("click", () => {
   editor.mode = null;
-  editor.activeLayer = editor.layers.length - 1;
+  editor.activeLayer = editor.layers.length ? editor.layers.length - 1 : -2;
   syncEditorUI();
   renderEditor();
 });
 
 $("btn-layer-delete").addEventListener("click", () => {
+  if (editor.activeLayer === -2) return;
   if (editor.activeLayer < 0 || editor.activeLayer >= editor.layers.length) return;
   const op = editor.layers[editor.activeLayer];
   if (op && op.type === "text") {
@@ -1810,9 +1841,7 @@ function openTextEditor(t) {
 function snapTextToCenter() {
   const t = editor.texts.find((x) => x.id === editor.selectedId);
   if (!t) return;
-  const limit = (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length)
-    ? editor.activeLayer
-    : editor.layers.length - 1;
+  const limit = previewLimit();
   const li = editor.layers.findIndex((l) => l.type === "text" && (l.textIds || []).indexOf(t.id) !== -1);
   if (li < 0 || li > limit) return;
   const info = stageInfo(li, limit);
@@ -1846,9 +1875,7 @@ editorCanvas.addEventListener("pointerdown", (e) => {
   lockVerticalSwipe(true);
   editorCanvas.setPointerCapture(e.pointerId);
   const p = canvasPoint(e);
-  const limit = (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length)
-    ? editor.activeLayer
-    : editor.layers.length - 1;
+  const limit = previewLimit();
   let hit = null;
   for (let i = editor.texts.length - 1; i >= 0; i--) {
     const t = editor.texts[i];
@@ -1886,16 +1913,27 @@ editorCanvas.addEventListener("pointerdown", (e) => {
     }
     editor.dragging = true;
     editor.dragStart = {
+      mainMode: editor.mode === null,
       tx: hit.t.x, ty: hit.t.y,
       sx: hit.lx, sy: hit.ly,
       W: hit.info.W || 1, H: hit.info.H || 1,
       inv: hit.info.inv, M: hit.info.M,
     };
+  } else {
+    if (longPressTimer) clearTimeout(longPressTimer);
+    longPressTimer = setTimeout(() => {
+      longPressTimer = null;
+      if (!editor.dragging) {
+        editor.compareOriginal = true;
+        renderEditor();
+      }
+    }, 500);
   }
 });
 
 editorCanvas.addEventListener("pointermove", (e) => {
   if (editor.mode === "crop" || editor.mode === "format-crop") { handleCropMove(e); return; }
+  if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
   if (!editor.dragging || editor.selectedId == null) return;
   const t = editor.texts.find((x) => x.id === editor.selectedId);
   if (!t) return;
@@ -1911,15 +1949,21 @@ editorCanvas.addEventListener("pointermove", (e) => {
 });
 
 function endDrag() {
+  const st = editor.dragStart;
   const wasDragging = editor.dragging;
-  const moved = wasDragging && editor.dragStart && editor.dragStart.moved;
+  const moved = wasDragging && st && st.moved;
+  const mainMode = !!(st && st.mainMode);
   if (moved) snapTextToCenter();
+  const wasCompare = editor.compareOriginal;
+  if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+  if (editor.compareOriginal) editor.compareOriginal = false;
   editor.dragging = false;
   editor.dragStart = null;
   editor.dragPrefix = null;
+  if (mainMode) editor.selectedId = null;
   if (editor.crop) editor.crop.action = null;
   lockVerticalSwipe(true);
-  if (wasDragging) renderEditor();
+  if (wasDragging || mainMode || moved || wasCompare) renderEditor();
 }
 editorCanvas.addEventListener("pointerup", endDrag);
 editorCanvas.addEventListener("pointercancel", endDrag);
