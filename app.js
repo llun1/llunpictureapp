@@ -530,8 +530,8 @@ function hasPixelAdjust() {
 function applyPixelAdjustToCtx(ctx, W, H) {
   const a = editor.adjust;
   const bright = a.brightness * 255;
-  const contrast = 1 + a.contrast;
-  const sat = 1 + a.saturation;
+  const contrast = a.contrast >= 0 ? 1 + a.contrast * 2 : 1 + a.contrast;
+  const sat = a.saturation >= 0 ? 1 + a.saturation * 3 : 1 + a.saturation;
 
   const imgData = ctx.getImageData(0, 0, W, H);
   const d = imgData.data;
@@ -672,7 +672,7 @@ function applyGrain(ctx, W, H) {
   if (!pattern) return;
   ctx.save();
   ctx.globalCompositeOperation = "overlay";
-  ctx.globalAlpha = Math.min(0.5, g * 0.5);
+  ctx.globalAlpha = Math.min(0.75, g * 0.75);
   ctx.fillStyle = pattern;
   ctx.fillRect(0, 0, W, H);
   ctx.restore();
@@ -1766,17 +1766,34 @@ function hitTest(px, py) {
   return null;
 }
 
-function drawCenterGuides(W, H) {
+function drawCenterGuides(W, H, text) {
+  if (!text || !editor.dragStart || !editor.dragStart.M) return;
+  const st = editor.dragStart;
+  const m = textMetrics(editorCtx, text, st.W, st.H);
+  const c = matApply(st.M, m.left + m.w / 2, m.top + m.h / 2);
+
+  const rangeX = W * 0.22;
+  const rangeY = H * 0.22;
+  const ax = clamp(1 - Math.abs(c[0] - W / 2) / rangeX, 0, 1);
+  const ay = clamp(1 - Math.abs(c[1] - H / 2) / rangeY, 0, 1);
+
   editorCtx.save();
-  editorCtx.strokeStyle = "rgba(255,154,208,0.65)";
-  editorCtx.lineWidth = 1;
+  editorCtx.lineWidth = 1.5;
   editorCtx.setLineDash([6, 6]);
-  editorCtx.beginPath();
-  editorCtx.moveTo(W / 2, 0);
-  editorCtx.lineTo(W / 2, H);
-  editorCtx.moveTo(0, H / 2);
-  editorCtx.lineTo(W, H / 2);
-  editorCtx.stroke();
+  if (ax > 0.02) {
+    editorCtx.strokeStyle = "rgba(255,154,208," + (ax * 0.9).toFixed(2) + ")";
+    editorCtx.beginPath();
+    editorCtx.moveTo(W / 2, 0);
+    editorCtx.lineTo(W / 2, H);
+    editorCtx.stroke();
+  }
+  if (ay > 0.02) {
+    editorCtx.strokeStyle = "rgba(255,154,208," + (ay * 0.9).toFixed(2) + ")";
+    editorCtx.beginPath();
+    editorCtx.moveTo(0, H / 2);
+    editorCtx.lineTo(W, H / 2);
+    editorCtx.stroke();
+  }
   editorCtx.restore();
 }
 
@@ -1858,16 +1875,21 @@ editorCanvas.addEventListener("pointerdown", (e) => {
     }
     editor.lastTapId = hit.t.id;
     editor.lastTapTime = now;
-    selectText(hit.t.id, false);
-    if (editor.mode === "text" && document.activeElement === textInputEl) {
-      setTimeout(() => textInputEl.focus({ preventScroll: true }), 0);
+    if (editor.mode === "text") {
+      selectText(hit.t.id, false);
+      if (document.activeElement === textInputEl) {
+        setTimeout(() => textInputEl.focus({ preventScroll: true }), 0);
+      }
+    } else {
+      editor.selectedId = hit.t.id;
+      renderEditor();
     }
     editor.dragging = true;
     editor.dragStart = {
       tx: hit.t.x, ty: hit.t.y,
       sx: hit.lx, sy: hit.ly,
       W: hit.info.W || 1, H: hit.info.H || 1,
-      inv: hit.info.inv,
+      inv: hit.info.inv, M: hit.info.M,
     };
   }
 });
@@ -1879,6 +1901,7 @@ editorCanvas.addEventListener("pointermove", (e) => {
   if (!t) return;
   const p = canvasPoint(e);
   const st = editor.dragStart;
+  st.moved = true;
   const lp = matApply(st.inv, p.x, p.y);
   const W = st.W || 1;
   const H = st.H || 1;
@@ -1889,7 +1912,8 @@ editorCanvas.addEventListener("pointermove", (e) => {
 
 function endDrag() {
   const wasDragging = editor.dragging;
-  if (wasDragging) snapTextToCenter();
+  const moved = wasDragging && editor.dragStart && editor.dragStart.moved;
+  if (moved) snapTextToCenter();
   editor.dragging = false;
   editor.dragStart = null;
   editor.dragPrefix = null;
