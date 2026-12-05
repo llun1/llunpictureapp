@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Oswald:wght@600&family=Roboto+Condensed:wght@700&family=Montserrat:wght@700&family=Comic+Neue:wght@700&family=Lobster&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=1.13" />
+  <link rel="stylesheet" href="styles.css?v=1.14" />
 </head>
 <body class="dark">
 
@@ -21,6 +21,7 @@
   <div id="screen-editor" class="screen active">
     <div class="topbar">
       <button class="xp-back hidden" id="btn-back" type="button">×</button>
+      <div class="topbar-dims hidden" id="topbar-dims">0×0</div>
       <div class="topbar-title" id="topbar-decor"><div class="decor-track" id="decor-track"></div></div>
     </div>
 
@@ -40,7 +41,7 @@
           привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
           приложка чтобы шрифт импакт накладывать и еще приколы делать
         </p>
-        <div class="app-version">версия 1.13</div>
+        <div class="app-version">версия 1.14</div>
         <div class="orbit-wrap" id="orbit-wrap">
           <div class="orbit">
             <span class="orbit-heart" style="--a:0deg">♥</span>
@@ -286,8 +287,18 @@
     </div>
   </div>
 
+  <div class="confirm-dialog hidden" id="confirm-dialog">
+    <div class="confirm-card">
+      <div class="confirm-text" id="confirm-text"></div>
+      <div class="row">
+        <button class="btn" id="confirm-no">нет</button>
+        <button class="btn primary" id="confirm-yes">да</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.13"></script>
+  <script src="app.js?v=1.14"></script>
 </body>
 </html>

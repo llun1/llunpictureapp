@@ -199,6 +199,7 @@ function addLayer(op) {
   editor.texts = editor.texts.filter((t) => ids.has(t.id));
   syncLayerLimitUI();
   updateAnimeRoll();
+  updateDims();
 }
 
 function hasPendingAdjust() {
@@ -778,7 +779,7 @@ function drawTextSelection(W, H) {
   editorCtx.restore();
 }
 
-function renderEditor() {
+function renderEditorCore() {
   if (!editor.image) return;
 
   if (editor.compareOriginal) {
@@ -852,6 +853,22 @@ function renderEditor() {
   drawTextSelection(cv.width, cv.height);
 }
 
+function updateDims() {
+  const el = $("topbar-dims");
+  if (!el) return;
+  if (!editor.image) {
+    el.classList.add("hidden");
+    return;
+  }
+  el.classList.remove("hidden");
+  el.textContent = editorCanvas.width + "×" + editorCanvas.height;
+}
+
+function renderEditor() {
+  renderEditorCore();
+  updateDims();
+}
+
 let renderPending = false;
 function scheduleRender() {
   if (renderPending) return;
@@ -908,6 +925,7 @@ function syncEditorUI() {
   editorCanvas.classList.toggle("hidden", !has);
   toggle("btn-back", has);
   updateAnimeRoll();
+  updateDims();
 }
 
 function syncAdjustUI() {
@@ -1609,6 +1627,7 @@ function renderCrop() {
     ctx.fillRect(pt[0] - hs / 2, pt[1] - hs / 2, hs, hs);
   });
   ctx.restore();
+  updateDims();
 }
 
 function handleCropDown(e) {
@@ -2124,29 +2143,44 @@ if (window.visualViewport) {
 
 // ---------- Аниме-тяночки ----------
 const ANIME_CATS = [
-  { id: "neko", label: "неко", tag: "neko" },
-  { id: "waifu", label: "тян", tag: "waifu" },
-  { id: "smug", label: "смаг", tag: "smug" },
-  { id: "kiss", label: "кисс", tag: "kiss" },
-  { id: "hug", label: "хаг", tag: "hug" },
-  { id: "pat", label: "пат", tag: "pat" },
-  { id: "sfw", label: "SFW фото", tag: "random-sfw" },
-  { id: "nsfw", label: "NSFW фото 18+", tag: "lewd", nsfw: true },
+  { id: "neko", label: "неко", tag: "neko", src: "best" },
+  { id: "waifu", label: "тян", tag: "waifu", src: "best" },
+  { id: "kitsune", label: "кицунэ", tag: "kitsune", src: "best" },
+  { id: "mix", label: "SFW фото", tag: "mix", src: "best" },
+  { id: "nsfw", label: "NSFW фото 18+", tag: "lewd", src: "life", nsfw: true },
 ];
 
-async function fetchAnimeBlob(catId) {
+async function fetchAnimeOnce(catId) {
   const cat = ANIME_CATS.find((c) => c.id === catId) || ANIME_CATS[0];
-  let tag = cat.tag;
-  if (tag === "random-sfw") tag = Math.random() < 0.5 ? "neko" : "waifu";
-  const api = "https://nekos.life/api/v2/img/" + tag;
-  const res = await fetch(api, { cache: "no-store" });
-  if (!res.ok) throw new Error("api");
-  const data = await res.json();
+  if (cat.src === "best") {
+    let tag = cat.tag;
+    if (tag === "mix") tag = ["neko", "waifu", "kitsune"][Math.floor(Math.random() * 3)];
+    const data = await fetch("https://nekos.best/api/v2/" + tag, { cache: "no-store" }).then((r) => r.json());
+    const url = data.results && data.results[0] && data.results[0].url;
+    if (!url) throw new Error("no url");
+    try {
+      const direct = await fetch(url, { cache: "force-cache" });
+      if (direct.ok) return await direct.blob();
+    } catch (e) { /* proxy fallback */ }
+    const proxy = "https://images.weserv.nl/?url=" + encodeURIComponent(url.replace(/^https?:\/\//, ""));
+    const imgRes = await fetch(proxy, { cache: "force-cache" });
+    if (!imgRes.ok) throw new Error("proxy");
+    return await imgRes.blob();
+  }
+  const data = await fetch("https://nekos.life/api/v2/img/" + cat.tag, { cache: "no-store" }).then((r) => r.json());
   if (!data.url) throw new Error("no url");
   const proxy = "https://images.weserv.nl/?url=" + encodeURIComponent(data.url.replace(/^https?:\/\//, ""));
   const imgRes = await fetch(proxy, { cache: "force-cache" });
   if (!imgRes.ok) throw new Error("proxy");
   return await imgRes.blob();
+}
+
+async function fetchAnimeBlob(catId) {
+  let last;
+  for (let i = 0; i < 2; i++) {
+    try { return await fetchAnimeOnce(catId); } catch (e) { last = e; }
+  }
+  throw last;
 }
 
 function preloadNextAnime() {
@@ -2209,6 +2243,25 @@ function resetToWelcome() {
   syncEditorUI();
 }
 
+let confirmResolve = null;
+function askConfirm(message) {
+  return new Promise((resolve) => {
+    $("confirm-text").textContent = message;
+    $("confirm-dialog").classList.remove("hidden");
+    confirmResolve = resolve;
+  });
+}
+function closeConfirm(value) {
+  $("confirm-dialog").classList.add("hidden");
+  if (confirmResolve) {
+    const r = confirmResolve;
+    confirmResolve = null;
+    r(value);
+  }
+}
+$("confirm-yes").addEventListener("click", () => closeConfirm(true));
+$("confirm-no").addEventListener("click", () => closeConfirm(false));
+
 function closeAnimeDialog() {
   $("anime-dialog").classList.add("hidden");
 }
@@ -2229,8 +2282,7 @@ function openAnimeDialog() {
 
 async function chooseAnime(cat, btn) {
   if (cat.nsfw) {
-    const ok = window.confirm("18+ контент. Тебе есть 18 лет?");
-    if (!ok) return;
+    if (!(await askConfirm("18+ контент. Тебе есть 18 лет?"))) return;
   }
   const status = $("anime-status");
   const grid = $("anime-grid");
@@ -2253,17 +2305,17 @@ $("anime-close").addEventListener("click", closeAnimeDialog);
 $("anime-dialog").addEventListener("click", (e) => {
   if (e.target.id === "anime-dialog") closeAnimeDialog();
 });
-$("btn-anime-roll").addEventListener("click", () => {
+$("btn-anime-roll").addEventListener("click", async () => {
   if (editor.layers.length > 0) {
-    if (!window.confirm("Сбросить все слои и загрузить новую картинку?")) return;
+    if (!(await askConfirm("Сбросить все слои и загрузить новую картинку?"))) return;
   }
   if (editor.animeMode) rollAnime();
   else if (editor.natureMode) rollNature();
 });
 
-$("btn-back").addEventListener("click", () => {
+$("btn-back").addEventListener("click", async () => {
   if (editor.layers.length > 0) {
-    if (!window.confirm("точно вернуться?")) return;
+    if (!(await askConfirm("точно вернуться?"))) return;
   }
   resetToWelcome();
 });
