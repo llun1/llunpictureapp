@@ -861,9 +861,9 @@ body.kb-open .kbd-shade { opacity: 1; }
 .type-butterfly,
 .layers-butterfly {
   position: absolute !important;
-  right: 8px !important;
+  right: 4px !important;
   top: 50% !important;
-  transform: translateY(-50%) !important;
+  margin-top: -7px !important;
   margin-left: 0 !important;
   font-size: 14px;
   line-height: 1;
@@ -873,3 +873,6 @@ body.kb-open .kbd-shade { opacity: 1; }
   pointer-events: none;
   animation: bflyFlap 0.6s ease-in-out infinite alternate, hintBlink 1.8s ease-in-out infinite;
 }
+
+/* Бегущие строки двигаются через JS, без CSS-сбросов */
+.decor-track { animation: none !important; }

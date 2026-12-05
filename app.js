@@ -119,6 +119,9 @@ const editor = {
   formatBefore: "original",
   pendingFormat: [],
   lastFormatAction: null,
+  textSession: null,
+  lastTapId: null,
+  lastTapTime: 0,
 };
 
 let uid = 1;
@@ -178,7 +181,10 @@ function addLayer(op) {
   editor.activeLayer = editor.layers.length - 1;
   editor.sliderBase = null;
   editor.dragPrefix = null;
-  const ids = new Set(editor.layers.filter((l) => l.type === "text").map((l) => l.textId));
+  const ids = new Set();
+  editor.layers.forEach((l) => {
+    if (l.type === "text" && l.textIds) l.textIds.forEach((id) => ids.add(id));
+  });
   editor.texts = editor.texts.filter((t) => ids.has(t.id));
   syncLayerLimitUI();
 }
@@ -286,8 +292,11 @@ function flipComposite(cv) {
 function applyOpToCanvas(cv, op) {
   const ctx = cv.getContext("2d");
   if (op.type === "text") {
-    const t = editor.texts.find((x) => x.id === op.textId);
-    if (t) renderText(ctx, t, cv.width, cv.height);
+    const ids = op.textIds || [];
+    for (let i = 0; i < ids.length; i++) {
+      const t = editor.texts.find((x) => x.id === ids[i]);
+      if (t) renderText(ctx, t, cv.width, cv.height);
+    }
     return cv;
   }
   if (op.type === "adjust") {
@@ -404,13 +413,36 @@ function makeDecorLine() {
   const n = 16 + Math.floor(Math.random() * 8);
   const parts = [];
   for (let i = 0; i < n; i++) {
-    if (Math.random() < 0.03) {
+    if (Math.random() < 0.08) {
       parts.push(BRANDS[Math.floor(Math.random() * BRANDS.length)]);
     } else {
       parts.push(DECOR[Math.floor(Math.random() * DECOR.length)]);
     }
   }
+  if (!parts.some((x) => BRANDS.indexOf(x) !== -1)) {
+    parts[Math.floor(Math.random() * parts.length)] = BRANDS[Math.floor(Math.random() * BRANDS.length)];
+  }
   return parts.join(" ");
+}
+
+const marquees = [];
+function startMarquee(el) {
+  if (!el) return;
+  marquees.push({ el: el, x: 0, last: performance.now() });
+}
+function marqueeTick(now) {
+  for (let i = 0; i < marquees.length; i++) {
+    const m = marquees[i];
+    const dt = Math.min(50, now - m.last);
+    m.last = now;
+    const copy = m.el.scrollWidth / 4;
+    if (copy > 1) {
+      m.x += (copy / 9000) * dt;
+      if (m.x >= copy) m.x -= copy;
+      m.el.style.transform = "translateX(" + (-m.x) + "px)";
+    }
+  }
+  requestAnimationFrame(marqueeTick);
 }
 
 function randomizeTopbar() {
@@ -682,7 +714,7 @@ function drawTextSelection(W, H) {
   const limit = (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length)
     ? editor.activeLayer
     : editor.layers.length - 1;
-  const li = editor.layers.findIndex((l) => l.type === "text" && l.textId === sel.id);
+  const li = editor.layers.findIndex((l) => l.type === "text" && (l.textIds || []).indexOf(sel.id) !== -1);
 
   let m;
   let M;
@@ -889,6 +921,7 @@ function loadImageIntoEditor(file) {
     editor.texts = [];
     editor.layers = [];
     editor.activeLayer = -1;
+    editor.textSession = null;
     editor.sliderBase = null;
     editor.dragPrefix = null;
     editor.selectedId = null;
@@ -967,10 +1000,26 @@ function selectText(id, focusInput) {
   if (focusInput) textInputEl.focus();
 }
 
+function startTextSession(t) {
+  const layer = { type: "text", textIds: [t.id] };
+  editor.textSession = layer;
+  addLayer(layer);
+}
+
+function addTextToSession(t) {
+  const s = editor.textSession;
+  if (s && editor.layers.indexOf(s) !== -1) {
+    s.textIds.push(t.id);
+    editor.activeLayer = editor.layers.indexOf(s);
+  } else {
+    startTextSession(t);
+  }
+}
+
 $("btn-editor-edit-text").addEventListener("click", () => {
   const t = createText(DEFAULT_TEXT);
   editor.texts.push(t);
-  addLayer({ type: "text", textId: t.id });
+  startTextSession(t);
   editor.lastFontSize = t.fontSize;
   editor.lastFont = t.font;
   selectText(t.id, false);
@@ -981,20 +1030,13 @@ $("btn-editor-type").addEventListener("click", () => {
   if (hint) hint.remove();
 
   const t = editor.texts.find((x) => x.id === editor.selectedId);
-  if (t) {
-    textInputEl.value = t.text;
-    if (t.text === DEFAULT_TEXT) {
-      editor.placeholderPending = true;
-      try { textInputEl.setSelectionRange(0, t.text.length); } catch (e) { /* ignore */ }
-    }
-  }
-  textInputEl.focus();
+  openTextEditor(t);
 });
 
 $("btn-editor-add-text").addEventListener("click", () => {
   const t = createText(DEFAULT_TEXT);
   editor.texts.push(t);
-  addLayer({ type: "text", textId: t.id });
+  addTextToSession(t);
   editor.lastFontSize = t.fontSize;
   editor.lastFont = t.font;
   selectText(t.id, false);
@@ -1078,6 +1120,7 @@ $("editor-stroke").addEventListener("input", (e) => {
 });
 
 $("btn-editor-text-back").addEventListener("click", () => {
+  editor.textSession = null;
   $("editor-text-input").blur();
   editor.selectedId = null;
   editor.mode = null;
@@ -1088,7 +1131,11 @@ $("btn-editor-text-back").addEventListener("click", () => {
 $("btn-editor-delete").addEventListener("click", () => {
   const id = editor.selectedId;
   editor.texts = editor.texts.filter((x) => x.id !== id);
-  editor.layers = editor.layers.filter((l) => !(l.type === "text" && l.textId === id));
+  editor.layers.forEach((l) => {
+    if (l.type === "text" && l.textIds) l.textIds = l.textIds.filter((x) => x !== id);
+  });
+  editor.layers = editor.layers.filter((l) => !(l.type === "text" && (!l.textIds || l.textIds.length === 0)));
+  if (editor.textSession && editor.layers.indexOf(editor.textSession) === -1) editor.textSession = null;
   editor.activeLayer = editor.layers.length - 1;
   editor.selectedId = null;
   editor.mode = null;
@@ -1235,11 +1282,8 @@ $("btn-stretch-apply").addEventListener("click", () => {
   if (fmt && fmt !== "original" && fmt !== "free") {
     editor.pendingFormat.push({ type: "stretch", format: fmt });
   }
-  editor.mode = "format";
   editor.stretchPreview = null;
-  syncFormatUI();
-  syncEditorUI();
-  renderEditor();
+  commitFormatAndExit();
 });
 
 $("btn-stretch-cancel").addEventListener("click", () => {
@@ -1278,11 +1322,8 @@ $("btn-crop-apply2").addEventListener("click", () => {
     type: "crop",
     rect: { x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H },
   });
-  editor.mode = "format";
   editor.crop = null;
-  syncFormatUI();
-  syncEditorUI();
-  renderEditor();
+  commitFormatAndExit();
 });
 
 $("btn-format-rotate-left").addEventListener("click", () => {
@@ -1323,7 +1364,9 @@ $("btn-layer-delete").addEventListener("click", () => {
   if (editor.activeLayer < 0 || editor.activeLayer >= editor.layers.length) return;
   const op = editor.layers[editor.activeLayer];
   if (op && op.type === "text") {
-    editor.texts = editor.texts.filter((t) => t.id !== op.textId);
+    const ids = op.textIds || [];
+    editor.texts = editor.texts.filter((t) => ids.indexOf(t.id) === -1);
+    if (editor.textSession === op) editor.textSession = null;
   }
   editor.layers.splice(editor.activeLayer, 1);
   editor.activeLayer = editor.layers.length - 1;
@@ -1723,6 +1766,54 @@ function hitTest(px, py) {
   return null;
 }
 
+function drawCenterGuides(W, H) {
+  editorCtx.save();
+  editorCtx.strokeStyle = "rgba(255,154,208,0.65)";
+  editorCtx.lineWidth = 1;
+  editorCtx.setLineDash([6, 6]);
+  editorCtx.beginPath();
+  editorCtx.moveTo(W / 2, 0);
+  editorCtx.lineTo(W / 2, H);
+  editorCtx.moveTo(0, H / 2);
+  editorCtx.lineTo(W, H / 2);
+  editorCtx.stroke();
+  editorCtx.restore();
+}
+
+function openTextEditor(t) {
+  if (!t) return;
+  textInputEl.value = t.text;
+  editor.placeholderPending = t.text === DEFAULT_TEXT;
+  if (editor.placeholderPending) {
+    try { textInputEl.setSelectionRange(0, t.text.length); } catch (e) { /* ignore */ }
+  }
+  textInputEl.focus();
+}
+
+function snapTextToCenter() {
+  const t = editor.texts.find((x) => x.id === editor.selectedId);
+  if (!t) return;
+  const limit = (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length)
+    ? editor.activeLayer
+    : editor.layers.length - 1;
+  const li = editor.layers.findIndex((l) => l.type === "text" && (l.textIds || []).indexOf(t.id) !== -1);
+  if (li < 0 || li > limit) return;
+  const info = stageInfo(li, limit);
+  const m = textMetrics(editorCtx, t, info.W, info.H);
+  const target = matApply(info.inv, editorCanvas.width / 2, editorCanvas.height / 2);
+  const cx = m.left + m.w / 2;
+  const cy = m.top + m.h / 2;
+  const th = Math.min(info.W, info.H) * 0.07;
+  if (Math.abs(cx - target[0]) < th) {
+    const align = t.align || "center";
+    const off = align === "left" ? m.w / 2 : (align === "right" ? -m.w / 2 : 0);
+    t.x = (target[0] - off) / info.W;
+  }
+  if (Math.abs(cy - target[1]) < th) {
+    t.y = target[1] / info.H;
+  }
+}
+
 function lockVerticalSwipe(lock) {
   if (!tg || !lock) return;
   try {
@@ -1744,7 +1835,7 @@ editorCanvas.addEventListener("pointerdown", (e) => {
   let hit = null;
   for (let i = editor.texts.length - 1; i >= 0; i--) {
     const t = editor.texts[i];
-    const li = editor.layers.findIndex((l) => l.type === "text" && l.textId === t.id);
+    const li = editor.layers.findIndex((l) => l.type === "text" && (l.textIds || []).indexOf(t.id) !== -1);
     if (li < 0 || li > limit) continue;
     const info = stageInfo(li, limit);
     const lp = matApply(info.inv, p.x, p.y);
@@ -1757,6 +1848,16 @@ editorCanvas.addEventListener("pointerdown", (e) => {
     }
   }
   if (hit) {
+    const now = Date.now();
+    if (editor.lastTapId === hit.t.id && now - editor.lastTapTime < 320) {
+      editor.lastTapId = null;
+      editor.lastTapTime = 0;
+      selectText(hit.t.id, false);
+      openTextEditor(hit.t);
+      return;
+    }
+    editor.lastTapId = hit.t.id;
+    editor.lastTapTime = now;
     selectText(hit.t.id, false);
     if (editor.mode === "text" && document.activeElement === textInputEl) {
       setTimeout(() => textInputEl.focus({ preventScroll: true }), 0);
@@ -1788,6 +1889,7 @@ editorCanvas.addEventListener("pointermove", (e) => {
 
 function endDrag() {
   const wasDragging = editor.dragging;
+  if (wasDragging) snapTextToCenter();
   editor.dragging = false;
   editor.dragStart = null;
   editor.dragPrefix = null;
@@ -2049,6 +2151,9 @@ async function init() {
   setSaveLabel();
   syncEditorUI();
   randomizeTopbar();
+  startMarquee($("decor-track"));
+  startMarquee($("decor-track-bottom"));
+  requestAnimationFrame(marqueeTick);
 }
 
 init();
