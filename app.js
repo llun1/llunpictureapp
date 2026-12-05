@@ -132,6 +132,10 @@ const editor = {
   natureCategory: null,
   natureNext: null,
   natureToken: 0,
+  catMode: false,
+  catCategory: null,
+  catNext: null,
+  catToken: 0,
 };
 
 let uid = 1;
@@ -893,7 +897,7 @@ function updateAnimeRoll() {
   const roll = $("btn-anime-roll");
   const rep = $("btn-replace-photo");
   if (!roll || !rep) return;
-  const active = !!(editor.animeMode || editor.natureMode);
+  const active = !!(editor.animeMode || editor.natureMode || editor.catMode);
   roll.classList.toggle("hidden", !active);
   rep.classList.toggle("hidden", active);
   const label = $("roll-label");
@@ -977,7 +981,7 @@ function syncStrokeUI(stroke) {
 }
 
 // ---------- Загрузка фото ----------
-function loadImageIntoEditor(file, animeCat, natureCat) {
+function loadImageIntoEditor(file, animeCat, natureCat, catCat) {
   const url = URL.createObjectURL(file);
   const img = new Image();
   img.onload = () => {
@@ -1005,12 +1009,19 @@ function loadImageIntoEditor(file, animeCat, natureCat) {
     editor.natureCategory = null;
     editor.natureNext = null;
     editor.natureToken++;
+    editor.catMode = false;
+    editor.catCategory = null;
+    editor.catNext = null;
+    editor.catToken++;
     if (animeCat) {
       editor.animeMode = true;
       editor.animeCategory = animeCat;
     } else if (natureCat) {
       editor.natureMode = true;
       editor.natureCategory = natureCat;
+    } else if (catCat) {
+      editor.catMode = true;
+      editor.catCategory = catCat;
     }
     editor.sliderBase = null;
     editor.dragPrefix = null;
@@ -1025,6 +1036,7 @@ function loadImageIntoEditor(file, animeCat, natureCat) {
     syncLayerLimitUI();
     if (animeCat) preloadNextAnime();
     else if (natureCat) preloadNextNature();
+    else if (catCat) preloadNextCat();
   };
   img.onerror = () => URL.revokeObjectURL(url);
   img.src = url;
@@ -2233,6 +2245,10 @@ function resetToWelcome() {
   editor.natureCategory = null;
   editor.natureNext = null;
   editor.natureToken++;
+  editor.catMode = false;
+  editor.catCategory = null;
+  editor.catNext = null;
+  editor.catToken++;
   editor.adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 };
   editor.effects = { aberration: 0, jpeg: 0, negative: false };
   editor.format = "original";
@@ -2281,9 +2297,6 @@ function openAnimeDialog() {
 }
 
 async function chooseAnime(cat, btn) {
-  if (cat.nsfw) {
-    if (!(await askConfirm("18+ контент. Тебе есть 18 лет?"))) return;
-  }
   const status = $("anime-status");
   const grid = $("anime-grid");
   const buttons = grid.querySelectorAll("button");
@@ -2311,6 +2324,7 @@ $("btn-anime-roll").addEventListener("click", async () => {
   }
   if (editor.animeMode) rollAnime();
   else if (editor.natureMode) rollNature();
+  else if (editor.catMode) rollCat();
 });
 
 $("btn-back").addEventListener("click", async () => {
@@ -2410,6 +2424,98 @@ $("btn-nature").addEventListener("click", openNatureDialog);
 $("nature-close").addEventListener("click", closeNatureDialog);
 $("nature-dialog").addEventListener("click", (e) => {
   if (e.target.id === "nature-dialog") closeNatureDialog();
+});
+
+// ---------- Котики ----------
+const CAT_CATS = [
+  { id: "any", label: "любой", breed: null },
+  { id: "main", label: "мейн-кун", breed: "main" },
+  { id: "beng", label: "бенгал", breed: "beng" },
+  { id: "sphy", label: "сфинкс", breed: "sphy" },
+  { id: "pers", label: "перс", breed: "pers" },
+];
+
+async function fetchCatBlob(catId) {
+  const cat = CAT_CATS.find((c) => c.id === catId) || CAT_CATS[0];
+  const params = "limit=10&size=full&mime_types=jpg,png" + (cat.breed ? "&breed_ids=" + cat.breed : "");
+  const arr = await fetch("https://api.thecatapi.com/v1/images/search?" + params, { cache: "no-store" }).then((r) => r.json());
+  if (!arr || !arr.length) throw new Error("empty");
+  const good = arr.filter((x) => x.width >= 800 && x.height >= 800);
+  const pool = good.length ? good : arr;
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  const proxy = "https://images.weserv.nl/?url=" + encodeURIComponent(pick.url.replace(/^https?:\/\//, ""));
+  const imgRes = await fetch(proxy, { cache: "force-cache" });
+  if (!imgRes.ok) throw new Error("proxy");
+  return await imgRes.blob();
+}
+
+function preloadNextCat() {
+  if (!editor.catMode) return;
+  const cat = editor.catCategory;
+  const token = ++editor.catToken;
+  fetchCatBlob(cat).then((blob) => {
+    if (token === editor.catToken && editor.catMode) editor.catNext = blob;
+  }).catch(() => {});
+}
+
+async function rollCat() {
+  if (!editor.catMode) return;
+  const label = $("roll-label");
+  const cat = editor.catCategory;
+  if (editor.catNext) {
+    const blob = editor.catNext;
+    editor.catNext = null;
+    loadImageIntoEditor(blob, null, null, cat);
+    return;
+  }
+  if (label) label.textContent = "загружаю…";
+  try {
+    const blob = await fetchCatBlob(cat);
+    loadImageIntoEditor(blob, null, null, cat);
+  } catch (e) {
+    if (label) label.textContent = "ролл";
+  }
+}
+
+function closeCatsDialog() {
+  $("cats-dialog").classList.add("hidden");
+}
+
+function openCatsDialog() {
+  const grid = $("cats-grid");
+  grid.innerHTML = "";
+  CAT_CATS.forEach((cat) => {
+    const b = document.createElement("button");
+    b.className = "btn";
+    b.textContent = cat.label;
+    b.addEventListener("click", () => chooseCat(cat, b));
+    grid.appendChild(b);
+  });
+  $("cats-status").textContent = "";
+  $("cats-dialog").classList.remove("hidden");
+}
+
+async function chooseCat(cat, btn) {
+  const status = $("cats-status");
+  const grid = $("cats-grid");
+  const buttons = grid.querySelectorAll("button");
+  buttons.forEach((b) => { b.disabled = true; });
+  status.textContent = "загружаю котика…";
+  try {
+    const blob = await fetchCatBlob(cat.id);
+    loadImageIntoEditor(blob, null, null, cat.id);
+    closeCatsDialog();
+  } catch (e) {
+    status.textContent = "не получилось, попробуй ещё";
+  } finally {
+    buttons.forEach((b) => { b.disabled = false; });
+  }
+}
+
+$("btn-cats").addEventListener("click", openCatsDialog);
+$("cats-close").addEventListener("click", closeCatsDialog);
+$("cats-dialog").addEventListener("click", (e) => {
+  if (e.target.id === "cats-dialog") closeCatsDialog();
 });
 
 // ---------- Сохранение ----------

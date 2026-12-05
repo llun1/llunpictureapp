@@ -979,6 +979,10 @@ body.kb-open .kbd-shade { opacity: 1; }
 
 /* Размер картинки в шапке */
 .topbar-dims {
+  border: 1px solid #ff9ad0;
+  border-color: #ff9ad0;
+  border-left-width: 3px;
+  border-right-width: 3px;
   position: absolute;
   left: 50%;
   top: 50%;
@@ -1020,3 +1024,5 @@ body.kb-open .kbd-shade { opacity: 1; }
   font-size: 13px;
   color: #80004a;
 }
+
+.cats-btn { margin-top: 8px; align-self: center; }
