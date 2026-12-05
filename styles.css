@@ -324,7 +324,7 @@ label.btn { cursor: pointer; }
 .layer-label { font-size: 11px; color: var(--muted); }
 
 /* ---------- Чипы ---------- */
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .chip {
   padding: 6px 10px;
   border-radius: 0;
@@ -847,3 +847,12 @@ body.kb-open .kbd-shade { opacity: 1; }
   pointer-events: none;
   animation: bflyFlap 0.6s ease-in-out infinite alternate, hintBlink 1.8s ease-in-out infinite;
 }
+
+
+/* Аккуратная сетка соотношений: 4 в ряд */
+.chips .chip {
+  flex: 0 0 calc(25% - 6px);
+  text-align: center;
+}
+
+#editor-canvas { touch-action: none; }

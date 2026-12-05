@@ -10,6 +10,7 @@ if (tg) {
   try {
     tg.ready();
     tg.expand();
+    if (tg.disableVerticalSwipes) tg.disableVerticalSwipes();
     if (tg.setHeaderColor) tg.setHeaderColor("#ffd6ef");
     if (tg.setBackgroundColor) tg.setBackgroundColor("#ffd6ef");
   } catch (e) { /* ignore */ }
@@ -116,6 +117,7 @@ const editor = {
   placeholderPending: false,
   stretchPreview: null,
   formatBefore: "original",
+  pendingFormat: [],
 };
 
 let uid = 1;
@@ -137,6 +139,7 @@ function layerLabel(op) {
   if (op.type === "crop") return "Обрезка";
   if (op.type === "rotate") return "Поворот";
   if (op.type === "flip") return "Отражение";
+  if (op.type === "format") return "Формат";
   return "Пустой слой";
 }
 
@@ -306,6 +309,10 @@ function applyOpToCanvas(cv, op) {
   if (op.type === "flip") {
     return flipComposite(cv);
   }
+  if (op.type === "format") {
+    for (let i = 0; i < op.ops.length; i++) cv = applyOpToCanvas(cv, op.ops[i]);
+    return cv;
+  }
   return cv;
 }
 
@@ -334,6 +341,9 @@ function buildComposite(limit, capOverride, skipHeavy) {
   }
   if (editor.mode === "effects" && hasPendingEffects()) {
     applyEffectsTo(ctx, cv.width, cv.height, editor.effects);
+  }
+  for (let i = 0; i < editor.pendingFormat.length; i++) {
+    cv = applyOpToCanvas(cv, editor.pendingFormat[i]);
   }
   return cv;
 }
@@ -668,14 +678,39 @@ function drawTextSelection(W, H) {
   if (editor.selectedId == null) return;
   const sel = editor.texts.find((t) => t.id === editor.selectedId);
   if (!sel) return;
-  const m = textMetrics(editorCtx, sel, W, H);
-  const pad = sel.fontSize * H * 0.1 + 6;
+  const limit = (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length)
+    ? editor.activeLayer
+    : editor.layers.length - 1;
+  const li = editor.layers.findIndex((l) => l.type === "text" && l.textId === sel.id);
+
+  let m;
+  let M;
+  if (li >= 0 && li <= limit) {
+    const info = stageInfo(li, limit);
+    m = textMetrics(editorCtx, sel, info.W, info.H);
+    M = info.M;
+  } else {
+    m = textMetrics(editorCtx, sel, W, H);
+    M = matIdentity();
+  }
+  const pad = sel.fontSize * (li >= 0 && li <= limit ? stageInfo(li, limit).H : H) * 0.1 + 6;
+  const pts = [
+    [m.left - pad, m.top - pad],
+    [m.left + m.w + pad, m.top - pad],
+    [m.left + m.w + pad, m.top + m.h + pad],
+    [m.left - pad, m.top + m.h + pad],
+  ].map((pt) => matApply(M, pt[0], pt[1]));
+
   editorCtx.save();
   editorCtx.strokeStyle = "#ffffff";
   editorCtx.globalAlpha = 0.8;
   editorCtx.lineWidth = 2;
   editorCtx.setLineDash([7, 5]);
-  editorCtx.strokeRect(m.left - pad, m.top - pad, m.w + pad * 2, m.h + pad * 2);
+  editorCtx.beginPath();
+  editorCtx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) editorCtx.lineTo(pts[i][0], pts[i][1]);
+  editorCtx.closePath();
+  editorCtx.stroke();
   editorCtx.restore();
 }
 
@@ -933,14 +968,11 @@ function selectText(id, focusInput) {
 }
 
 $("btn-editor-edit-text").addEventListener("click", () => {
-  let t = editor.texts[editor.texts.length - 1];
-  if (!t) {
-    t = createText(DEFAULT_TEXT);
-    editor.texts.push(t);
-    addLayer({ type: "text", textId: t.id });
-    editor.lastFontSize = t.fontSize;
-    editor.lastFont = t.font;
-  }
+  const t = createText(DEFAULT_TEXT);
+  editor.texts.push(t);
+  addLayer({ type: "text", textId: t.id });
+  editor.lastFontSize = t.fontSize;
+  editor.lastFont = t.font;
   selectText(t.id, false);
 });
 
@@ -1136,6 +1168,7 @@ $("btn-editor-format").addEventListener("click", () => {
   editor.mode = "format";
   editor.previewFrame = false;
   editor.stretchPreview = null;
+  editor.pendingFormat = [];
   syncFormatUI();
   syncEditorUI();
   renderEditor();
@@ -1179,7 +1212,7 @@ $("btn-format-stretch").addEventListener("click", () => {
 $("btn-stretch-apply").addEventListener("click", () => {
   const fmt = editor.stretchPreview || editor.format;
   if (fmt && fmt !== "original" && fmt !== "free") {
-    addLayer({ type: "stretch", format: fmt });
+    editor.pendingFormat.push({ type: "stretch", format: fmt });
   }
   editor.mode = "format";
   editor.stretchPreview = null;
@@ -1212,23 +1245,38 @@ $("btn-crop-cancel2").addEventListener("click", () => {
 });
 
 $("btn-crop-apply2").addEventListener("click", () => {
-  applyCrop();
+  const r = editor.crop.rect;
+  const W = editorCanvas.width;
+  const H = editorCanvas.height;
+  editor.pendingFormat.push({
+    type: "crop",
+    rect: { x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H },
+  });
+  editor.mode = "format";
+  editor.crop = null;
+  syncFormatUI();
+  syncEditorUI();
+  renderEditor();
 });
 
 $("btn-format-rotate-left").addEventListener("click", () => {
-  addLayer({ type: "rotate", deg: -90 });
+  editor.pendingFormat.push({ type: "rotate", deg: -90 });
   renderEditor();
 });
 $("btn-format-rotate-right").addEventListener("click", () => {
-  addLayer({ type: "rotate", deg: 90 });
+  editor.pendingFormat.push({ type: "rotate", deg: 90 });
   renderEditor();
 });
 $("btn-format-flip").addEventListener("click", () => {
-  addLayer({ type: "flip" });
+  editor.pendingFormat.push({ type: "flip" });
   renderEditor();
 });
 
 $("btn-format-done").addEventListener("click", () => {
+  if (editor.pendingFormat.length) {
+    addLayer({ type: "format", ops: editor.pendingFormat.slice() });
+    editor.pendingFormat = [];
+  }
   editor.mode = null;
   editor.activeLayer = editor.layers.length - 1;
   editor.previewFrame = false;
@@ -1427,6 +1475,7 @@ function renderCrop() {
 }
 
 function handleCropDown(e) {
+  lockVerticalSwipe(true);
   editorCanvas.setPointerCapture(e.pointerId);
   const p = canvasPoint(e);
   const r = editor.crop.rect;
@@ -1523,6 +1572,122 @@ function canvasPoint(e) {
   };
 }
 
+function matIdentity() { return [1, 0, 0, 1, 0, 0]; }
+function matMul(m1, m2) {
+  return [
+    m1[0] * m2[0] + m1[2] * m2[1],
+    m1[1] * m2[0] + m1[3] * m2[1],
+    m1[0] * m2[2] + m1[2] * m2[3],
+    m1[1] * m2[2] + m1[3] * m2[3],
+    m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
+    m1[1] * m2[4] + m1[3] * m2[5] + m1[5],
+  ];
+}
+function matTranslate(tx, ty) { return [1, 0, 0, 1, tx, ty]; }
+function matScale(sx, sy) { return [sx, 0, 0, sy, 0, 0]; }
+function matRotate(rad) {
+  const c = Math.cos(rad), s = Math.sin(rad);
+  return [c, s, -s, c, 0, 0];
+}
+function matApply(m, x, y) {
+  return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+}
+function matInvert(m) {
+  const det = m[0] * m[3] - m[1] * m[2];
+  if (!det) return matIdentity();
+  const id = 1 / det;
+  return [
+    m[3] * id, -m[1] * id, -m[2] * id, m[0] * id,
+    (m[2] * m[5] - m[3] * m[4]) * id,
+    (m[1] * m[4] - m[0] * m[5]) * id,
+  ];
+}
+
+function dimsAfterOp(op, W, H) {
+  if (op.type === "format") {
+    for (let i = 0; i < op.ops.length; i++) {
+      const d = dimsAfterOp(op.ops[i], W, H);
+      W = d.W; H = d.H;
+    }
+    return { W: W, H: H };
+  }
+  if (op.type === "rotate") {
+    if (Math.abs(op.deg || 90) % 180 === 90) return { W: H, H: W };
+    return { W: W, H: H };
+  }
+  if (op.type === "stretch") {
+    if (op.format === "original" || op.format === "free") return { W: W, H: H };
+    const parts = op.format.split(":");
+    const r = Number(parts[0]) / Number(parts[1]);
+    let nw, nh;
+    if (W / H > r) { nw = W; nh = Math.max(1, Math.round(W / r)); }
+    else { nh = H; nw = Math.max(1, Math.round(H * r)); }
+    return { W: nw, H: nh };
+  }
+  if (op.type === "crop") {
+    return {
+      W: Math.max(1, Math.round(op.rect.w * W)),
+      H: Math.max(1, Math.round(op.rect.h * H)),
+    };
+  }
+  return { W: W, H: H };
+}
+
+function transformForOp(op, W, H) {
+  if (op.type === "rotate") {
+    const rad = ((op.deg || 90) * Math.PI) / 180;
+    const cx = W / 2, cy = H / 2;
+    const m = matMul(matTranslate(cx, cy), matMul(matRotate(rad), matTranslate(-cx, -cy)));
+    return { m: m, W: dimsAfterOp(op, W, H).W, H: dimsAfterOp(op, W, H).H };
+  }
+  if (op.type === "flip") {
+    return { m: [-1, 0, 0, 1, W, 0], W: W, H: H };
+  }
+  if (op.type === "stretch") {
+    const d = dimsAfterOp(op, W, H);
+    return { m: matScale(d.W / W, d.H / H), W: d.W, H: d.H };
+  }
+  if (op.type === "crop") {
+    const sx = Math.round(op.rect.x * W);
+    const sy = Math.round(op.rect.y * H);
+    const d = dimsAfterOp(op, W, H);
+    return { m: matTranslate(-sx, -sy), W: d.W, H: d.H };
+  }
+  return { m: matIdentity(), W: W, H: H };
+}
+
+function stageInfo(index, limit) {
+  const srcW = editor.image.naturalWidth || editor.image.width;
+  const srcH = editor.image.naturalHeight || editor.image.height;
+  const cap = Math.min(1, WORK_MAX / Math.max(srcW, srcH));
+  let W = Math.max(1, Math.round(srcW * cap));
+  let H = Math.max(1, Math.round(srcH * cap));
+
+  for (let k = 0; k < index && k < editor.layers.length; k++) {
+    const d = dimsAfterOp(editor.layers[k], W, H);
+    W = d.W; H = d.H;
+  }
+  const stageW = W;
+  const stageH = H;
+
+  let M = matIdentity();
+  for (let k = index + 1; k <= limit && k < editor.layers.length; k++) {
+    let op = editor.layers[k];
+    if (op.type === "format") {
+      for (let s = 0; s < op.ops.length; s++) {
+        const t = transformForOp(op.ops[s], W, H);
+        M = matMul(t.m, M);
+        W = t.W; H = t.H;
+      }
+    } else {
+      const t = transformForOp(op, W, H);
+      M = matMul(t.m, M);
+      W = t.W; H = t.H;
+    }
+  }
+  return { W: stageW, H: stageH, M: M, inv: matInvert(M) };
+}
+
 function hitTest(px, py) {
   const W = editorCanvas.width;
   const H = editorCanvas.height;
@@ -1539,10 +1704,9 @@ function hitTest(px, py) {
 }
 
 function lockVerticalSwipe(lock) {
-  if (!tg) return;
+  if (!tg || !lock) return;
   try {
-    if (lock && typeof tg.disableVerticalSwipes === "function") tg.disableVerticalSwipes();
-    else if (!lock && typeof tg.enableVerticalSwipes === "function") tg.enableVerticalSwipes();
+    if (typeof tg.disableVerticalSwipes === "function") tg.disableVerticalSwipes();
   } catch (e) { /* ignore */ }
 }
 
@@ -1554,16 +1718,35 @@ editorCanvas.addEventListener("pointerdown", (e) => {
   lockVerticalSwipe(true);
   editorCanvas.setPointerCapture(e.pointerId);
   const p = canvasPoint(e);
-  const hit = hitTest(p.x, p.y);
+  const limit = (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length)
+    ? editor.activeLayer
+    : editor.layers.length - 1;
+  let hit = null;
+  for (let i = editor.texts.length - 1; i >= 0; i--) {
+    const t = editor.texts[i];
+    const li = editor.layers.findIndex((l) => l.type === "text" && l.textId === t.id);
+    if (li < 0 || li > limit) continue;
+    const info = stageInfo(li, limit);
+    const lp = matApply(info.inv, p.x, p.y);
+    const m = textMetrics(editorCtx, t, info.W, info.H);
+    const pad = t.fontSize * info.H * 0.1 + 8;
+    if (lp[0] >= m.left - pad && lp[0] <= m.left + m.w + pad &&
+        lp[1] >= m.top - pad && lp[1] <= m.top + m.h + pad) {
+      hit = { t: t, info: info, lx: lp[0], ly: lp[1] };
+      break;
+    }
+  }
   if (hit) {
-    selectText(hit.id, false);
+    selectText(hit.t.id, false);
     if (editor.mode === "text" && document.activeElement === textInputEl) {
       setTimeout(() => textInputEl.focus({ preventScroll: true }), 0);
     }
     editor.dragging = true;
     editor.dragStart = {
-      px: p.x, py: p.y, tx: hit.x, ty: hit.y,
-      W: editorCanvas.width || 1, H: editorCanvas.height || 1,
+      tx: hit.t.x, ty: hit.t.y,
+      sx: hit.lx, sy: hit.ly,
+      W: hit.info.W || 1, H: hit.info.H || 1,
+      inv: hit.info.inv,
     };
   }
 });
@@ -1574,10 +1757,12 @@ editorCanvas.addEventListener("pointermove", (e) => {
   const t = editor.texts.find((x) => x.id === editor.selectedId);
   if (!t) return;
   const p = canvasPoint(e);
-  const W = editor.dragStart.W || editorCanvas.width || 1;
-  const H = editor.dragStart.H || editorCanvas.height || 1;
-  t.x = clamp(editor.dragStart.tx + (p.x - editor.dragStart.px) / W, 0, 1);
-  t.y = clamp(editor.dragStart.ty + (p.y - editor.dragStart.py) / H, 0, 1);
+  const st = editor.dragStart;
+  const lp = matApply(st.inv, p.x, p.y);
+  const W = st.W || 1;
+  const H = st.H || 1;
+  t.x = clamp(st.tx + (lp[0] - st.sx) / W, 0, 1);
+  t.y = clamp(st.ty + (lp[1] - st.sy) / H, 0, 1);
   renderEditor();
 });
 
@@ -1587,7 +1772,7 @@ function endDrag() {
   editor.dragStart = null;
   editor.dragPrefix = null;
   if (editor.crop) editor.crop.action = null;
-  lockVerticalSwipe(false);
+  lockVerticalSwipe(true);
   if (wasDragging) renderEditor();
 }
 editorCanvas.addEventListener("pointerup", endDrag);
