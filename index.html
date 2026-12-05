@@ -13,15 +13,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Oswald:wght@600&family=Roboto+Condensed:wght@700&family=Montserrat:wght@700&family=Comic+Neue:wght@700&family=Lobster&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=1.12" />
+  <link rel="stylesheet" href="styles.css?v=1.13" />
 </head>
 <body class="dark">
 
   <!-- ======================= РЕДАКТОР ======================= -->
-  <button class="btn back-btn hidden" id="btn-back" type="button">←</button>
-
   <div id="screen-editor" class="screen active">
     <div class="topbar">
+      <button class="xp-back hidden" id="btn-back" type="button">×</button>
       <div class="topbar-title" id="topbar-decor"><div class="decor-track" id="decor-track"></div></div>
     </div>
 
@@ -41,7 +40,7 @@
           привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
           приложка чтобы шрифт импакт накладывать и еще приколы делать
         </p>
-        <div class="app-version">версия 1.12</div>
+        <div class="app-version">версия 1.13</div>
         <div class="orbit-wrap" id="orbit-wrap">
           <div class="orbit">
             <span class="orbit-heart" style="--a:0deg">♥</span>
@@ -54,6 +53,7 @@
             <span class="orbit-heart" style="--a:315deg">♥</span>
           </div>
           <div class="welcome-buttons">
+            <button class="btn" id="btn-nature">природа</button>
             <label class="btn primary choose-btn" for="file-editor" id="btn-choose-center">Выбрать фото</label>
             <button class="btn" id="btn-anime">аниме &lt;2</button>
           </div>
@@ -277,8 +277,17 @@
     </div>
   </div>
 
+  <div class="anime-dialog hidden" id="nature-dialog">
+    <div class="anime-card">
+      <div class="anime-title">выбери природу ♥</div>
+      <div class="anime-grid" id="nature-grid"></div>
+      <div class="anime-status" id="nature-status"></div>
+      <button class="btn" id="nature-close">закрыть</button>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.12"></script>
+  <script src="app.js?v=1.13"></script>
 </body>
 </html>

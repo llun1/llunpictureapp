@@ -128,6 +128,10 @@ const editor = {
   animeNext: null,
   animePreloading: false,
   animeToken: 0,
+  natureMode: false,
+  natureCategory: null,
+  natureNext: null,
+  natureToken: 0,
 };
 
 let uid = 1;
@@ -872,15 +876,14 @@ function updateAnimeRoll() {
   const roll = $("btn-anime-roll");
   const rep = $("btn-replace-photo");
   if (!roll || !rep) return;
-  const anime = !!editor.animeMode;
-  roll.classList.toggle("hidden", !anime);
-  rep.classList.toggle("hidden", anime);
+  const active = !!(editor.animeMode || editor.natureMode);
+  roll.classList.toggle("hidden", !active);
+  rep.classList.toggle("hidden", active);
   const label = $("roll-label");
   const bf = $("roll-butterfly");
-  if (anime) {
-    const edited = editor.layers.length > 0;
-    if (label) label.textContent = edited ? "вернуться к выбору картинки" : "ролл";
-    if (bf) bf.classList.toggle("hidden", edited);
+  if (active) {
+    if (label) label.textContent = "ролл";
+    if (bf) bf.classList.toggle("hidden", editor.layers.length > 0);
   } else if (bf) {
     bf.classList.add("hidden");
   }
@@ -956,7 +959,7 @@ function syncStrokeUI(stroke) {
 }
 
 // ---------- Загрузка фото ----------
-function loadImageIntoEditor(file, animeCat) {
+function loadImageIntoEditor(file, animeCat, natureCat) {
   const url = URL.createObjectURL(file);
   const img = new Image();
   img.onload = () => {
@@ -976,16 +979,20 @@ function loadImageIntoEditor(file, animeCat) {
     editor.layers = [];
     editor.activeLayer = -1;
     editor.textSession = null;
+    editor.animeMode = false;
+    editor.animeCategory = null;
+    editor.animeNext = null;
+    editor.animeToken++;
+    editor.natureMode = false;
+    editor.natureCategory = null;
+    editor.natureNext = null;
+    editor.natureToken++;
     if (animeCat) {
       editor.animeMode = true;
       editor.animeCategory = animeCat;
-      editor.animeNext = null;
-      editor.animeToken++;
-    } else {
-      editor.animeMode = false;
-      editor.animeCategory = null;
-      editor.animeNext = null;
-      editor.animeToken++;
+    } else if (natureCat) {
+      editor.natureMode = true;
+      editor.natureCategory = natureCat;
     }
     editor.sliderBase = null;
     editor.dragPrefix = null;
@@ -999,6 +1006,7 @@ function loadImageIntoEditor(file, animeCat) {
     syncEditorUI();
     syncLayerLimitUI();
     if (animeCat) preloadNextAnime();
+    else if (natureCat) preloadNextNature();
   };
   img.onerror = () => URL.revokeObjectURL(url);
   img.src = url;
@@ -2187,6 +2195,10 @@ function resetToWelcome() {
   editor.animeCategory = null;
   editor.animeNext = null;
   editor.animeToken++;
+  editor.natureMode = false;
+  editor.natureCategory = null;
+  editor.natureNext = null;
+  editor.natureToken++;
   editor.adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 };
   editor.effects = { aberration: 0, jpeg: 0, negative: false };
   editor.format = "original";
@@ -2242,11 +2254,11 @@ $("anime-dialog").addEventListener("click", (e) => {
   if (e.target.id === "anime-dialog") closeAnimeDialog();
 });
 $("btn-anime-roll").addEventListener("click", () => {
-  if (editor.layers.length) {
-    resetToWelcome();
-  } else {
-    rollAnime();
+  if (editor.layers.length > 0) {
+    if (!window.confirm("Сбросить все слои и загрузить новую картинку?")) return;
   }
+  if (editor.animeMode) rollAnime();
+  else if (editor.natureMode) rollNature();
 });
 
 $("btn-back").addEventListener("click", () => {
@@ -2254,6 +2266,98 @@ $("btn-back").addEventListener("click", () => {
     if (!window.confirm("точно вернуться?")) return;
   }
   resetToWelcome();
+});
+
+// ---------- Природа ----------
+const NATURE_CATS = [
+  { id: "forest", label: "лес", q: "forest" },
+  { id: "mountains", label: "горы", q: "mountains" },
+  { id: "ocean", label: "океан", q: "ocean" },
+  { id: "flowers", label: "цветы", q: "flowers" },
+  { id: "sunset", label: "закат", q: "sunset" },
+  { id: "field", label: "поле", q: "field" },
+];
+
+async function fetchNatureBlob(catId) {
+  const cat = NATURE_CATS.find((c) => c.id === catId) || NATURE_CATS[0];
+  const api = "https://api.openverse.org/v1/images/?q=" + encodeURIComponent(cat.q) + "&page_size=20&extension=jpg";
+  const data = await fetch(api, { cache: "no-store" }).then((r) => r.json());
+  const results = data.results || [];
+  if (!results.length) throw new Error("empty");
+  const pick = results[Math.floor(Math.random() * results.length)];
+  const proxy = "https://images.weserv.nl/?url=" + encodeURIComponent(pick.url.replace(/^https?:\/\//, ""));
+  const imgRes = await fetch(proxy, { cache: "force-cache" });
+  if (!imgRes.ok) throw new Error("proxy");
+  return await imgRes.blob();
+}
+
+function preloadNextNature() {
+  if (!editor.natureMode) return;
+  const cat = editor.natureCategory;
+  const token = ++editor.natureToken;
+  fetchNatureBlob(cat).then((blob) => {
+    if (token === editor.natureToken && editor.natureMode) editor.natureNext = blob;
+  }).catch(() => {});
+}
+
+async function rollNature() {
+  if (!editor.natureMode) return;
+  const label = $("roll-label");
+  const cat = editor.natureCategory;
+  if (editor.natureNext) {
+    const blob = editor.natureNext;
+    editor.natureNext = null;
+    loadImageIntoEditor(blob, null, cat);
+    return;
+  }
+  if (label) label.textContent = "загружаю…";
+  try {
+    const blob = await fetchNatureBlob(cat);
+    loadImageIntoEditor(blob, null, cat);
+  } catch (e) {
+    if (label) label.textContent = "ролл";
+  }
+}
+
+function closeNatureDialog() {
+  $("nature-dialog").classList.add("hidden");
+}
+
+function openNatureDialog() {
+  const grid = $("nature-grid");
+  grid.innerHTML = "";
+  NATURE_CATS.forEach((cat) => {
+    const b = document.createElement("button");
+    b.className = "btn";
+    b.textContent = cat.label;
+    b.addEventListener("click", () => chooseNature(cat, b));
+    grid.appendChild(b);
+  });
+  $("nature-status").textContent = "";
+  $("nature-dialog").classList.remove("hidden");
+}
+
+async function chooseNature(cat, btn) {
+  const status = $("nature-status");
+  const grid = $("nature-grid");
+  const buttons = grid.querySelectorAll("button");
+  buttons.forEach((b) => { b.disabled = true; });
+  status.textContent = "загружаю природу…";
+  try {
+    const blob = await fetchNatureBlob(cat.id);
+    loadImageIntoEditor(blob, null, cat.id);
+    closeNatureDialog();
+  } catch (e) {
+    status.textContent = "не получилось, попробуй ещё";
+  } finally {
+    buttons.forEach((b) => { b.disabled = false; });
+  }
+}
+
+$("btn-nature").addEventListener("click", openNatureDialog);
+$("nature-close").addEventListener("click", closeNatureDialog);
+$("nature-dialog").addEventListener("click", (e) => {
+  if (e.target.id === "nature-dialog") closeNatureDialog();
 });
 
 // ---------- Сохранение ----------

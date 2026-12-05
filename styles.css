@@ -537,8 +537,8 @@ body.kb-open .text-toolbar::after {
 /* ---------- Кнопка выбора фото с орбитой сердечек ---------- */
 .orbit-wrap {
   position: relative;
-  width: 260px;
-  height: 260px;
+  width: min(94vw, 300px);
+  height: 300px;
   margin: 0 auto;
   display: flex;
   align-items: center;
@@ -557,7 +557,7 @@ body.kb-open .text-toolbar::after {
   top: 50%;
   color: var(--accent);
   font-size: 20px;
-  transform: translate(-50%, -50%) rotate(var(--a)) translate(115px);
+  transform: translate(-50%, -50%) rotate(var(--a)) translate(140px);
 }
 .welcome-buttons {
   position: relative;
@@ -951,3 +951,26 @@ body.kb-open .kbd-shade { opacity: 1; }
   font-size: 11px;
   color: #80004a;
 }
+
+
+/* XP-крестик в чёрной панели */
+.xp-back {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid;
+  border-color: #ffd6ef #80004a #80004a #ffd6ef;
+  background: linear-gradient(#ff6b9d, #c2185b);
+  color: #ffffff;
+  font-family: Verdana, Arial, sans-serif;
+  font-size: 15px;
+  font-weight: bold;
+  line-height: 1;
+  cursor: pointer;
+}
+.xp-back:active {
+  border-color: #80004a #ffd6ef #ffd6ef #80004a;
+}
+.welcome-buttons { gap: 8px; }
+.welcome-buttons .btn { min-height: 32px; padding: 0 8px; font-size: 12px; }
