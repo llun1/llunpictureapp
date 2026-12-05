@@ -113,6 +113,7 @@ const editor = {
   activeLayer: -1,
   sliderBase: null,
   dragPrefix: null,
+  placeholderPending: false,
 };
 
 let uid = 1;
@@ -145,6 +146,18 @@ function syncLayerLimitUI() {
   });
   const bf = $("layers-butterfly");
   if (bf) bf.classList.toggle("hidden", !full);
+
+  const ins = $("btn-layer-insert");
+  if (ins) {
+    ins.disabled = full;
+    ins.classList.toggle("disabled", full);
+  }
+  const del = $("btn-layer-delete");
+  if (del) {
+    const empty = editor.layers.length === 0;
+    del.disabled = empty;
+    del.classList.toggle("disabled", empty);
+  }
 }
 
 function addLayer(op) {
@@ -229,6 +242,7 @@ function cropComposite(cv, rect) {
 }
 
 const WORK_MAX = 1280;
+const DRAG_MAX = 600;
 
 function copyCanvas(cv) {
   const c = document.createElement("canvas");
@@ -238,10 +252,34 @@ function copyCanvas(cv) {
   return c;
 }
 
-function buildComposite(limit) {
+function applyOpToCanvas(cv, op) {
+  const ctx = cv.getContext("2d");
+  if (op.type === "text") {
+    const t = editor.texts.find((x) => x.id === op.textId);
+    if (t) renderText(ctx, t, cv.width, cv.height);
+    return cv;
+  }
+  if (op.type === "adjust") {
+    applyAdjustTo(ctx, cv.width, cv.height, op.params);
+    return cv;
+  }
+  if (op.type === "effects") {
+    applyEffectsTo(ctx, cv.width, cv.height, op.params);
+    return cv;
+  }
+  if (op.type === "stretch") {
+    return stretchComposite(cv, op.format);
+  }
+  if (op.type === "crop") {
+    return cropComposite(cv, op.rect);
+  }
+  return cv;
+}
+
+function buildComposite(limit, capOverride) {
   const srcW = editor.image.naturalWidth || editor.image.width;
   const srcH = editor.image.naturalHeight || editor.image.height;
-  const cap = Math.min(1, WORK_MAX / Math.max(srcW, srcH));
+  const cap = Math.min(1, (capOverride || WORK_MAX) / Math.max(srcW, srcH));
   const iw = Math.max(1, Math.round(srcW * cap));
   const ih = Math.max(1, Math.round(srcH * cap));
   let cv = document.createElement("canvas");
@@ -252,23 +290,10 @@ function buildComposite(limit) {
 
   const end = limit == null ? editor.layers.length - 1 : limit;
   for (let i = 0; i <= end && i < editor.layers.length; i++) {
-    const op = editor.layers[i];
-    if (op.type === "text") {
-      const t = editor.texts.find((x) => x.id === op.textId);
-      if (t) renderText(ctx, t, cv.width, cv.height);
-    } else if (op.type === "adjust") {
-      applyAdjustTo(ctx, cv.width, cv.height, op.params);
-    } else if (op.type === "effects") {
-      applyEffectsTo(ctx, cv.width, cv.height, op.params);
-    } else if (op.type === "stretch") {
-      cv = stretchComposite(cv, op.format);
-      ctx = cv.getContext("2d");
-    } else if (op.type === "crop") {
-      cv = cropComposite(cv, op.rect);
-      ctx = cv.getContext("2d");
-    }
+    cv = applyOpToCanvas(cv, editor.layers[i]);
   }
 
+  ctx = cv.getContext("2d");
   if (editor.mode === "adjust" && hasPendingAdjust()) {
     applyAdjustTo(ctx, cv.width, cv.height, editor.adjust);
   }
@@ -317,6 +342,8 @@ document.querySelectorAll("[data-nav]").forEach((btn) => {
 });
 
 // ---------- Каваий-украшение верхней полосы ----------
+const DEFAULT_TEXT = "ТЕКСТИК<3";
+
 const BRANDS = ["llun1", "llunlane", "llunone"];
 
 const DECOR = [
@@ -622,15 +649,27 @@ function renderEditor() {
 
   // Быстрый путь: перетаскивание текста — рисуем кэш префикса + двигаемый текст,
   // не пересобирая тяжёлые слои на каждом кадре.
-  if (editor.dragging && editor.dragPrefix && editor.dragPrefix.canvas) {
-    const cached = editor.dragPrefix.canvas;
-    editorCanvas.width = cached.width;
-    editorCanvas.height = cached.height;
-    editorCtx.clearRect(0, 0, cached.width, cached.height);
-    editorCtx.drawImage(cached, 0, 0);
-    const t = editor.texts.find((x) => x.id === editor.selectedId);
-    if (t) renderText(editorCtx, t, cached.width, cached.height);
-    drawTextSelection(cached.width, cached.height);
+  if (editor.dragging) {
+    const limit = (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length)
+      ? editor.activeLayer
+      : editor.layers.length - 1;
+    let cv;
+    const dp = editor.dragPrefix;
+    if (dp && dp.canvas) {
+      cv = copyCanvas(dp.canvas);
+      const t = editor.texts.find((x) => x.id === editor.selectedId);
+      if (t) renderText(cv.getContext("2d"), t, cv.width, cv.height);
+      for (let i = dp.index + 1; i <= limit; i++) {
+        cv = applyOpToCanvas(cv, editor.layers[i]);
+      }
+    } else {
+      cv = buildComposite(limit, DRAG_MAX);
+    }
+    editorCanvas.width = cv.width;
+    editorCanvas.height = cv.height;
+    editorCtx.clearRect(0, 0, cv.width, cv.height);
+    editorCtx.drawImage(cv, 0, 0);
+    drawTextSelection(cv.width, cv.height);
     return;
   }
 
@@ -857,7 +896,7 @@ function selectText(id, focusInput) {
 $("btn-editor-edit-text").addEventListener("click", () => {
   let t = editor.texts[editor.texts.length - 1];
   if (!t) {
-    t = createText("ТЕКСТ");
+    t = createText(DEFAULT_TEXT);
     editor.texts.push(t);
     addLayer({ type: "text", textId: t.id });
     editor.lastFontSize = t.fontSize;
@@ -871,16 +910,18 @@ $("btn-editor-type").addEventListener("click", () => {
   if (hint) hint.remove();
 
   const t = editor.texts.find((x) => x.id === editor.selectedId);
-  if (t && t.text === "ТЕКСТ") {
-    t.text = "";
-    textInputEl.value = "";
-    renderEditor();
+  if (t) {
+    textInputEl.value = t.text;
+    if (t.text === DEFAULT_TEXT) {
+      editor.placeholderPending = true;
+      try { textInputEl.setSelectionRange(0, t.text.length); } catch (e) { /* ignore */ }
+    }
   }
   textInputEl.focus();
 });
 
 $("btn-editor-add-text").addEventListener("click", () => {
-  const t = createText("ТЕКСТ");
+  const t = createText(DEFAULT_TEXT);
   editor.texts.push(t);
   addLayer({ type: "text", textId: t.id });
   editor.lastFontSize = t.fontSize;
@@ -889,8 +930,20 @@ $("btn-editor-add-text").addEventListener("click", () => {
 });
 
 $("editor-text-input").addEventListener("input", (e) => {
+  let value = e.target.value;
+  if (editor.placeholderPending) {
+    editor.placeholderPending = false;
+    if (value !== DEFAULT_TEXT) {
+      if (value.indexOf(DEFAULT_TEXT) === 0) value = value.slice(DEFAULT_TEXT.length);
+      else if (value.lastIndexOf(DEFAULT_TEXT) === value.length - DEFAULT_TEXT.length) {
+        value = value.slice(0, value.length - DEFAULT_TEXT.length);
+      } else if (DEFAULT_TEXT.indexOf(value) === 0) value = "";
+      else value = value.replace(DEFAULT_TEXT, "");
+      e.target.value = value;
+    }
+  }
   const t = editor.texts.find((x) => x.id === editor.selectedId);
-  if (t) { t.text = e.target.value; scheduleRender(); }
+  if (t) { t.text = value; scheduleRender(); }
 });
 
 function setTextAlign(a) {
@@ -1071,6 +1124,7 @@ $("btn-editor-layers").addEventListener("click", () => {
   editor.mode = "layers";
   editor.activeLayer = editor.layers.length - 1;
   syncEditorUI();
+  syncLayerLimitUI();
   renderLayersUI();
   renderEditor();
 });
@@ -1389,7 +1443,7 @@ editorCanvas.addEventListener("pointerdown", (e) => {
       setTimeout(() => textInputEl.focus({ preventScroll: true }), 0);
     }
     const idx = editor.layers.findIndex((l) => l.type === "text" && l.textId === hit.id);
-    editor.dragPrefix = idx >= 0 ? { canvas: buildComposite(idx - 1), index: idx } : null;
+    editor.dragPrefix = idx >= 0 ? { canvas: buildComposite(idx - 1, DRAG_MAX), index: idx } : null;
     editor.dragging = true;
     editor.dragStart = {
       px: p.x, py: p.y, tx: hit.x, ty: hit.y,
@@ -1457,6 +1511,7 @@ function positionKbdClose() {
 }
 
 textInputEl.addEventListener("focus", () => {
+  if (textInputEl.value === DEFAULT_TEXT) editor.placeholderPending = true;
   document.body.classList.add("kb-open");
   kbdClose.classList.remove("hidden");
   if (kbdPaste) kbdPaste.classList.remove("hidden");
@@ -1465,6 +1520,7 @@ textInputEl.addEventListener("focus", () => {
   setTimeout(positionKbdClose, 500);
 });
 textInputEl.addEventListener("blur", () => {
+  editor.placeholderPending = false;
   document.body.classList.remove("kb-open");
   kbdClose.classList.add("hidden");
   if (kbdPaste) kbdPaste.classList.add("hidden");
