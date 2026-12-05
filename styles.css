@@ -670,7 +670,7 @@ body.kb-open .text-toolbar::after {
   right: -8px;
   font-size: 16px;
   line-height: 1;
-  color: var(--accent);
+  color: #000000;
   pointer-events: none;
   animation: bflyFlap 0.6s ease-in-out infinite alternate, hintBlink 1.8s ease-in-out infinite;
 }
@@ -815,3 +815,18 @@ body.kb-open .kbd-shade { opacity: 1; }
 }
 .layer-square.filled { background: #a9a9a9; }
 .layer-square.current { background: var(--accent); }
+
+
+/* Лимит слоёв */
+.btn[disabled], .btn.disabled { opacity: 0.45; }
+#btn-editor-layers { position: relative; overflow: visible; }
+.layers-butterfly {
+  position: absolute;
+  top: -14px;
+  right: -8px;
+  font-size: 15px;
+  line-height: 1;
+  color: #000000;
+  pointer-events: none;
+  animation: bflyFlap 0.6s ease-in-out infinite alternate, hintBlink 1.8s ease-in-out infinite;
+}

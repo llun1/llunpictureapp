@@ -111,6 +111,8 @@ const editor = {
   lastStrokeColor: "#000000",
   layers: [],
   activeLayer: -1,
+  sliderBase: null,
+  dragPrefix: null,
 };
 
 let uid = 1;
@@ -133,6 +135,18 @@ function layerLabel(op) {
   return "Пустой слой";
 }
 
+function syncLayerLimitUI() {
+  const full = editor.layers.length >= 8;
+  ["btn-editor-edit-text", "btn-editor-effects", "btn-editor-adjust", "btn-editor-format", "btn-editor-add-text"].forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    el.disabled = full;
+    el.classList.toggle("disabled", full);
+  });
+  const bf = $("layers-butterfly");
+  if (bf) bf.classList.toggle("hidden", !full);
+}
+
 function addLayer(op) {
   const keep = (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length - 1)
     ? editor.activeLayer + 1
@@ -141,8 +155,11 @@ function addLayer(op) {
   editor.layers.push(op);
   if (editor.layers.length > 8) editor.layers.shift();
   editor.activeLayer = editor.layers.length - 1;
+  editor.sliderBase = null;
+  editor.dragPrefix = null;
   const ids = new Set(editor.layers.filter((l) => l.type === "text").map((l) => l.textId));
   editor.texts = editor.texts.filter((t) => ids.has(t.id));
+  syncLayerLimitUI();
 }
 
 function hasPendingAdjust() {
@@ -211,9 +228,22 @@ function cropComposite(cv, rect) {
   return c;
 }
 
+const WORK_MAX = 1280;
+
+function copyCanvas(cv) {
+  const c = document.createElement("canvas");
+  c.width = cv.width;
+  c.height = cv.height;
+  c.getContext("2d").drawImage(cv, 0, 0);
+  return c;
+}
+
 function buildComposite(limit) {
-  const iw = editor.image.naturalWidth || editor.image.width;
-  const ih = editor.image.naturalHeight || editor.image.height;
+  const srcW = editor.image.naturalWidth || editor.image.width;
+  const srcH = editor.image.naturalHeight || editor.image.height;
+  const cap = Math.min(1, WORK_MAX / Math.max(srcW, srcH));
+  const iw = Math.max(1, Math.round(srcW * cap));
+  const ih = Math.max(1, Math.round(srcH * cap));
   let cv = document.createElement("canvas");
   cv.width = iw;
   cv.height = ih;
@@ -572,8 +602,54 @@ function drawBaseImage(ctx, W, H) {
 
 // ---------- Демотиватор как инструмент ----------
 // ---------- Рендер ----------
+function drawTextSelection(W, H) {
+  if (editor.selectedId == null) return;
+  const sel = editor.texts.find((t) => t.id === editor.selectedId);
+  if (!sel) return;
+  const m = textMetrics(editorCtx, sel, W, H);
+  const pad = sel.fontSize * H * 0.1 + 6;
+  editorCtx.save();
+  editorCtx.strokeStyle = "#ffffff";
+  editorCtx.globalAlpha = 0.8;
+  editorCtx.lineWidth = 2;
+  editorCtx.setLineDash([7, 5]);
+  editorCtx.strokeRect(m.left - pad, m.top - pad, m.w + pad * 2, m.h + pad * 2);
+  editorCtx.restore();
+}
+
 function renderEditor() {
   if (!editor.image) return;
+
+  // Быстрый путь: перетаскивание текста — рисуем кэш префикса + двигаемый текст,
+  // не пересобирая тяжёлые слои на каждом кадре.
+  if (editor.dragging && editor.dragPrefix && editor.dragPrefix.canvas) {
+    const cached = editor.dragPrefix.canvas;
+    editorCanvas.width = cached.width;
+    editorCanvas.height = cached.height;
+    editorCtx.clearRect(0, 0, cached.width, cached.height);
+    editorCtx.drawImage(cached, 0, 0);
+    const t = editor.texts.find((x) => x.id === editor.selectedId);
+    if (t) renderText(editorCtx, t, cached.width, cached.height);
+    drawTextSelection(cached.width, cached.height);
+    return;
+  }
+
+  // Быстрый путь: ползунки коррекции/эффектов — один раз собранный стек + превью.
+  if ((editor.mode === "adjust" || editor.mode === "effects") && editor.sliderBase) {
+    const cv = copyCanvas(editor.sliderBase);
+    const ctx = cv.getContext("2d");
+    if (editor.mode === "adjust" && hasPendingAdjust()) {
+      applyAdjustTo(ctx, cv.width, cv.height, editor.adjust);
+    }
+    if (editor.mode === "effects" && hasPendingEffects()) {
+      applyEffectsTo(ctx, cv.width, cv.height, editor.effects);
+    }
+    editorCanvas.width = cv.width;
+    editorCanvas.height = cv.height;
+    editorCtx.clearRect(0, 0, cv.width, cv.height);
+    editorCtx.drawImage(cv, 0, 0);
+    return;
+  }
 
   const limit = (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length)
     ? editor.activeLayer
@@ -589,20 +665,7 @@ function renderEditor() {
     drawFormatFrame(editorCtx, cv.width, cv.height);
   }
 
-  if (editor.selectedId != null) {
-    const sel = editor.texts.find((t) => t.id === editor.selectedId);
-    if (sel) {
-      const m = textMetrics(editorCtx, sel, cv.width, cv.height);
-      const pad = sel.fontSize * cv.height * 0.1 + 6;
-      editorCtx.save();
-      editorCtx.strokeStyle = "#ffffff";
-      editorCtx.globalAlpha = 0.8;
-      editorCtx.lineWidth = 2;
-      editorCtx.setLineDash([7, 5]);
-      editorCtx.strokeRect(m.left - pad, m.top - pad, m.w + pad * 2, m.h + pad * 2);
-      editorCtx.restore();
-    }
-  }
+  drawTextSelection(cv.width, cv.height);
 }
 
 let renderPending = false;
@@ -712,6 +775,8 @@ function loadImageIntoEditor(file) {
     editor.texts = [];
     editor.layers = [];
     editor.activeLayer = -1;
+    editor.sliderBase = null;
+    editor.dragPrefix = null;
     editor.selectedId = null;
     editor.mode = null;
     editor.crop = null;
@@ -720,6 +785,7 @@ function loadImageIntoEditor(file) {
     syncEffectsUI();
     applyFormat();
     syncEditorUI();
+    syncLayerLimitUI();
     randomizeTopbar();
   };
   img.onerror = () => URL.revokeObjectURL(url);
@@ -909,6 +975,7 @@ $("btn-editor-delete").addEventListener("click", () => {
 // ---------- Коррекция ----------
 $("btn-editor-adjust").addEventListener("click", () => {
   editor.adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 };
+  editor.sliderBase = buildComposite();
   editor.mode = "adjust";
   syncAdjustUI();
   syncEditorUI();
@@ -948,6 +1015,7 @@ $("btn-adjust-done").addEventListener("click", () => {
     editor.adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 };
     syncAdjustUI();
   }
+  editor.sliderBase = null;
   editor.mode = null;
   syncEditorUI();
   renderEditor();
@@ -1022,6 +1090,9 @@ $("btn-layer-delete").addEventListener("click", () => {
   }
   editor.layers.splice(editor.activeLayer, 1);
   editor.activeLayer = editor.layers.length - 1;
+  editor.sliderBase = null;
+  editor.dragPrefix = null;
+  syncLayerLimitUI();
   renderEditor();
   renderLayersUI();
 });
@@ -1032,12 +1103,16 @@ $("btn-layer-insert").addEventListener("click", () => {
   const at = editor.activeLayer >= 0 ? editor.activeLayer + 1 : 0;
   editor.layers.splice(at, 0, { type: "empty" });
   editor.activeLayer = at;
+  editor.sliderBase = null;
+  editor.dragPrefix = null;
+  syncLayerLimitUI();
   renderLayersUI();
 });
 
 // ---------- Эффекты ----------
 $("btn-editor-effects").addEventListener("click", () => {
   editor.effects = { aberration: 0, jpeg: 0, negative: false };
+  editor.sliderBase = buildComposite();
   editor.mode = "effects";
   syncEffectsUI();
   syncEditorUI();
@@ -1307,16 +1382,19 @@ editorCanvas.addEventListener("pointerdown", (e) => {
   lockVerticalSwipe(true);
   editorCanvas.setPointerCapture(e.pointerId);
   const p = canvasPoint(e);
-  const sx = editorCanvas.width / editor.srcW;
-  const sy = editorCanvas.height / editor.srcH;
-  const hit = hitTest(p.x / sx, p.y / sy);
+  const hit = hitTest(p.x, p.y);
   if (hit) {
     selectText(hit.id, false);
     if (editor.mode === "text" && document.activeElement === textInputEl) {
       setTimeout(() => textInputEl.focus({ preventScroll: true }), 0);
     }
+    const idx = editor.layers.findIndex((l) => l.type === "text" && l.textId === hit.id);
+    editor.dragPrefix = idx >= 0 ? { canvas: buildComposite(idx - 1), index: idx } : null;
     editor.dragging = true;
-    editor.dragStart = { px: p.x / sx, py: p.y / sy, tx: hit.x, ty: hit.y };
+    editor.dragStart = {
+      px: p.x, py: p.y, tx: hit.x, ty: hit.y,
+      W: editorCanvas.width || 1, H: editorCanvas.height || 1,
+    };
   }
 });
 
@@ -1326,18 +1404,21 @@ editorCanvas.addEventListener("pointermove", (e) => {
   const t = editor.texts.find((x) => x.id === editor.selectedId);
   if (!t) return;
   const p = canvasPoint(e);
-  const sx = editorCanvas.width / editor.srcW;
-  const sy = editorCanvas.height / editor.srcH;
-  t.x = clamp(editor.dragStart.tx + (p.x / sx - editor.dragStart.px) / editor.srcW, 0, 1);
-  t.y = clamp(editor.dragStart.ty + (p.y / sy - editor.dragStart.py) / editor.srcH, 0, 1);
+  const W = editor.dragStart.W || editorCanvas.width || 1;
+  const H = editor.dragStart.H || editorCanvas.height || 1;
+  t.x = clamp(editor.dragStart.tx + (p.x - editor.dragStart.px) / W, 0, 1);
+  t.y = clamp(editor.dragStart.ty + (p.y - editor.dragStart.py) / H, 0, 1);
   renderEditor();
 });
 
 function endDrag() {
+  const wasDragging = editor.dragging;
   editor.dragging = false;
   editor.dragStart = null;
+  editor.dragPrefix = null;
   if (editor.crop) editor.crop.action = null;
   lockVerticalSwipe(false);
+  if (wasDragging) renderEditor();
 }
 editorCanvas.addEventListener("pointerup", endDrag);
 editorCanvas.addEventListener("pointercancel", endDrag);
