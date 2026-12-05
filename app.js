@@ -2159,7 +2159,8 @@ const ANIME_CATS = [
   { id: "waifu", label: "тян", tag: "waifu", src: "best" },
   { id: "kitsune", label: "кицунэ", tag: "kitsune", src: "best" },
   { id: "mix", label: "SFW фото", tag: "mix", src: "best" },
-  { id: "nsfw", label: "NSFW фото 18+", tag: "lewd", src: "life", nsfw: true },
+  { id: "nsfw_e", label: "NSFW explicit", tag: "rating:explicit", src: "danbooru", nsfw: true },
+  { id: "nsfw_q", label: "NSFW questionable", tag: "rating:questionable", src: "danbooru", nsfw: true },
 ];
 
 async function fetchAnimeOnce(catId) {
@@ -2174,14 +2175,18 @@ async function fetchAnimeOnce(catId) {
       const direct = await fetch(url, { cache: "force-cache" });
       if (direct.ok) return await direct.blob();
     } catch (e) { /* proxy fallback */ }
-    const proxy = "https://images.weserv.nl/?url=" + encodeURIComponent(url.replace(/^https?:\/\//, ""));
+    const proxy = "https://images.weserv.nl/?url=" + encodeURIComponent(url.replace(/^https?:\/\//, "")) + "&w=1600";
     const imgRes = await fetch(proxy, { cache: "force-cache" });
     if (!imgRes.ok) throw new Error("proxy");
     return await imgRes.blob();
   }
-  const data = await fetch("https://nekos.life/api/v2/img/" + cat.tag, { cache: "no-store" }).then((r) => r.json());
-  if (!data.url) throw new Error("no url");
-  const proxy = "https://images.weserv.nl/?url=" + encodeURIComponent(data.url.replace(/^https?:\/\//, ""));
+  const tags = cat.tag + " score:>20";
+  const api = "https://danbooru.donmai.us/posts.json?tags=" + encodeURIComponent(tags) + "&limit=100";
+  const arr = await fetch(api, { cache: "no-store" }).then((r) => r.json());
+  const files = (arr || []).filter((p) => p.file_url && p.image_width >= 800 && p.image_height >= 800);
+  if (!files.length) throw new Error("empty");
+  const pick = files[Math.floor(Math.random() * files.length)];
+  const proxy = "https://images.weserv.nl/?url=" + encodeURIComponent(pick.file_url.replace(/^https?:\/\//, "")) + "&w=1600";
   const imgRes = await fetch(proxy, { cache: "force-cache" });
   if (!imgRes.ok) throw new Error("proxy");
   return await imgRes.blob();
@@ -2336,22 +2341,30 @@ $("btn-back").addEventListener("click", async () => {
 
 // ---------- Природа ----------
 const NATURE_CATS = [
-  { id: "forest", label: "лес", q: "forest" },
-  { id: "mountains", label: "горы", q: "mountains" },
-  { id: "ocean", label: "океан", q: "ocean" },
-  { id: "flowers", label: "цветы", q: "flowers" },
-  { id: "sunset", label: "закат", q: "sunset" },
-  { id: "field", label: "поле", q: "field" },
+  { id: "forests", label: "лес", cat: "Featured_pictures_of_forests" },
+  { id: "mountains", label: "горы", cat: "Featured_pictures_of_mountains" },
+  { id: "lakes", label: "озеро", cat: "Featured_pictures_of_lakes" },
+  { id: "flowers", label: "цветы", cat: "Featured_pictures_of_flowers" },
+  { id: "sunsets", label: "закат", cat: "Featured_pictures_of_sunsets" },
+  { id: "landscapes", label: "пейзаж", cat: "Featured_pictures_of_landscapes" },
 ];
 
 async function fetchNatureBlob(catId) {
   const cat = NATURE_CATS.find((c) => c.id === catId) || NATURE_CATS[0];
-  const api = "https://api.openverse.org/v1/images/?q=" + encodeURIComponent(cat.q) + "&page_size=20&extension=jpg";
+  const title = encodeURIComponent("Category:" + cat.cat);
+  const api = "https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers&gcmtitle=" + title +
+    "&gcmtype=file&gcmlimit=30&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=1600&format=json&origin=*";
   const data = await fetch(api, { cache: "no-store" }).then((r) => r.json());
-  const results = data.results || [];
-  if (!results.length) throw new Error("empty");
-  const pick = results[Math.floor(Math.random() * results.length)];
-  const proxy = "https://images.weserv.nl/?url=" + encodeURIComponent(pick.url.replace(/^https?:\/\//, ""));
+  const pages = Object.values((data.query && data.query.pages) || {});
+  const files = [];
+  pages.forEach((p) => {
+    const ii = p.imageinfo && p.imageinfo[0];
+    if (ii && /image\/(jpeg|png)/.test(ii.mime) && ii.width >= 800 && ii.height >= 600) files.push(ii);
+  });
+  if (!files.length) throw new Error("empty");
+  const pick = files[Math.floor(Math.random() * files.length)];
+  const src = pick.thumburl || pick.url;
+  const proxy = "https://images.weserv.nl/?url=" + encodeURIComponent(src.replace(/^https?:\/\//, "")) + "&w=1600";
   const imgRes = await fetch(proxy, { cache: "force-cache" });
   if (!imgRes.ok) throw new Error("proxy");
   return await imgRes.blob();
@@ -2433,6 +2446,7 @@ const CAT_CATS = [
   { id: "beng", label: "бенгал", breed: "beng" },
   { id: "sphy", label: "сфинкс", breed: "sphy" },
   { id: "pers", label: "перс", breed: "pers" },
+  { id: "abys", label: "абиссинец", breed: "abys" },
 ];
 
 async function fetchCatBlob(catId) {
