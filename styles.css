@@ -1142,7 +1142,7 @@ body.tg-sheet .text-toolbar { padding-bottom: max(22px, env(safe-area-inset-bott
   left: 50%;
   top: 50%;
   color: var(--accent);
-  animation: openHeartFly 1.5s ease-out forwards;
+  animation: openHeartFly 1.0s ease-out forwards;
   animation-delay: var(--delay, 0s);
 }
 @keyframes openHeartFly {

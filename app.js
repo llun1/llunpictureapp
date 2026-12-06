@@ -2528,9 +2528,12 @@ editorCanvas.addEventListener("pointerdown", (e) => {
     if (editor.lastTapId === hit.t.id && now - editor.lastTapTime < 320) {
       editor.lastTapId = null;
       editor.lastTapTime = 0;
-      editor.pendingTextEdit = hit.t.id;
+      const wasText = editor.mode === "text";
       selectText(hit.t.id, false);
-      openTextEditor(hit.t);
+      if (wasText) {
+        editor.pendingTextEdit = hit.t.id;
+        openTextEditor(hit.t);
+      }
       return;
     }
     editor.lastTapId = hit.t.id;
@@ -2641,7 +2644,8 @@ function positionKbdClose() {
   const top = vv.offsetTop + vv.height - h - 10;
   const maxTop = (window.innerHeight || vv.height) - h - 10;
   const safeTop = Math.max(10, Math.min(Math.round(top), maxTop)) + "px";
-  const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+  const rawKb = window.innerHeight - vv.height - vv.offsetTop;
+  const kb = Math.max(0, Math.min(rawKb, window.innerHeight - 60));
   const shade = $("kbd-shade");
   if (shade) shade.style.bottom = kb + "px";
   kbdClose.style.top = safeTop;
@@ -4727,20 +4731,25 @@ function openHearts() {
   const wrap = document.createElement("div");
   wrap.className = "open-hearts";
   document.body.appendChild(wrap);
+  const rect = editorCanvas.getBoundingClientRect();
+  const cx = rect.width ? rect.left + rect.width / 2 : window.innerWidth / 2;
+  const cy = rect.height ? rect.top + rect.height / 2 : window.innerHeight / 2;
   for (let i = 0; i < 22; i++) {
     const h = document.createElement("span");
     h.className = "open-heart";
     h.textContent = "♥";
+    h.style.left = cx + "px";
+    h.style.top = cy + "px";
     h.style.fontSize = (14 + Math.random() * 20) + "px";
     const ang = Math.random() * Math.PI * 2;
     const dist = 90 + Math.random() * 180;
     h.style.setProperty("--dx", Math.cos(ang) * dist + "px");
     h.style.setProperty("--dy", Math.sin(ang) * dist + "px");
     h.style.setProperty("--rot", (Math.random() * 60 - 30) + "deg");
-    h.style.setProperty("--delay", (Math.random() * 0.15) + "s");
+    h.style.setProperty("--delay", (Math.random() * 0.08) + "s");
     wrap.appendChild(h);
   }
-  setTimeout(() => wrap.remove(), 2200);
+  setTimeout(() => wrap.remove(), 1600);
 }
 
 function setSaveLabel() {
