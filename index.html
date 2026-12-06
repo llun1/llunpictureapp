@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Oswald:wght@600&family=Roboto+Condensed:wght@700&family=Montserrat:wght@700&family=Comic+Neue:wght@700&family=Lobster&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=1.20" />
+  <link rel="stylesheet" href="styles.css?v=1.21" />
 </head>
 <body class="dark">
 
@@ -41,7 +41,7 @@
           привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
           приложка чтобы шрифт импакт накладывать и еще приколы делать
         </p>
-        <div class="app-version">версия 1.20</div>
+        <div class="app-version">версия 1.21</div>
         <div class="orbit-wrap" id="orbit-wrap">
           <div class="orbit">
             <span class="orbit-heart" style="--a:0deg">♥</span>
@@ -67,18 +67,43 @@
 
     <div class="panel" id="editor-panel">
       <div class="stack hidden" id="editor-main">
-        <div class="row">
-          <button class="btn" id="btn-editor-edit-text">Текст</button>
-          <button class="btn" id="btn-editor-effects">Эффекты</button>
+        <div class="menu-pages" id="menu-pages">
+          <div class="menu-page">
+            <div class="row">
+              <button class="btn" id="btn-editor-edit-text">Текст</button>
+              <button class="btn" id="btn-editor-effects">Эффекты</button>
+            </div>
+            <div class="row">
+              <button class="btn" id="btn-editor-adjust">Коррекция</button>
+              <button class="btn" id="btn-editor-format">Формат</button>
+            </div>
+            <div class="row">
+              <label class="btn" for="file-editor" id="btn-replace-photo">Заменить фото</label>
+              <button class="btn hidden" id="btn-anime-roll"><span id="roll-label">Ролл</span><span class="roll-butterfly hidden" id="roll-butterfly">ƸӜƷ</span></button>
+              <button class="btn" id="btn-editor-layers">Слои<span class="layers-butterfly hidden" id="layers-butterfly">ƸӜƷ</span></button>
+            </div>
+          </div>
+          <div class="menu-page">
+            <div class="row">
+              <button class="btn" id="btn-demotivator">Демотиватор</button>
+              <button class="btn" id="btn-watermark">Вотермарка</button>
+            </div>
+          </div>
         </div>
+      </div>
+
+      <div class="stack hidden" id="editor-demotivator">
+        <input class="text-input" id="demo-title" placeholder="заголовок" maxlength="80" />
+        <input class="text-input" id="demo-caption" placeholder="подпись" maxlength="120" />
         <div class="row">
-          <button class="btn" id="btn-editor-adjust">Коррекция</button>
-          <button class="btn" id="btn-editor-format">Формат</button>
+          <button class="btn primary" id="btn-demo-done">Готово</button>
         </div>
+      </div>
+
+      <div class="stack hidden" id="editor-watermark">
+        <input class="text-input" id="wm-text" placeholder="текст вотермарки" maxlength="60" />
         <div class="row">
-          <label class="btn" for="file-editor" id="btn-replace-photo">Заменить фото</label>
-          <button class="btn hidden" id="btn-anime-roll"><span id="roll-label">Ролл</span><span class="roll-butterfly hidden" id="roll-butterfly">ƸӜƷ</span></button>
-          <button class="btn" id="btn-editor-layers">Слои<span class="layers-butterfly hidden" id="layers-butterfly">ƸӜƷ</span></button>
+          <button class="btn primary" id="btn-wm-done">Готово</button>
         </div>
       </div>
 
@@ -200,6 +225,7 @@
       </div>
 
       <div class="row hidden" id="editor-row-save">
+        <button class="btn" id="btn-menu-page">листать</button>
         <button class="btn primary" id="btn-editor-save">Сохранить</button>
       </div>
     </div>
@@ -311,6 +337,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.20"></script>
+  <script src="app.js?v=1.21"></script>
 </body>
 </html>
