@@ -168,6 +168,7 @@ const editor = {
   blurCenter: { x: 0.5, y: 0.5 },
   blurDragging: false,
   blurDragOffset: { x: 0, y: 0 },
+  blurDragBase: null,
 };
 
 let uid = 1;
@@ -1165,14 +1166,19 @@ function renderEditorCore() {
 
   if (editor.mode === "blur") {
     const baseLimit = editor.editingLayerIndex != null ? editor.editingLayerIndex - 1 : previewLimit();
-    let cv = buildComposite(baseLimit);
-    cv = backgroundBlurComposite(cv, {
+    let cv;
+    if (editor.blurDragging && editor.blurDragBase) {
+      cv = copyCanvas(editor.blurDragBase);
+    } else {
+      cv = buildComposite(baseLimit);
+      cv = backgroundBlurComposite(cv, {
       strength: editor.blurStrength,
       radius: editor.blurRadius,
       transition: editor.blurTransition,
       cx: editor.blurCenter.x,
-      cy: editor.blurCenter.y,
-    });
+        cy: editor.blurCenter.y,
+      });
+    }
     editorCanvas.width = cv.width;
     editorCanvas.height = cv.height;
     editorCtx.clearRect(0, 0, cv.width, cv.height);
@@ -2164,6 +2170,8 @@ function handleBlurDown(e) {
   if (Math.hypot(p.x - cx, p.y - cy) > r + 20) return;
   editor.blurDragging = true;
   editor.blurDragOffset = { x: p.x - cx, y: p.y - cy };
+  const baseLimit = editor.editingLayerIndex != null ? editor.editingLayerIndex - 1 : previewLimit();
+  editor.blurDragBase = buildComposite(baseLimit);
   try { editorCanvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
 }
 
@@ -2575,10 +2583,12 @@ function endDrag() {
   editor.dragStart = null;
   editor.dragPrefix = null;
   if (mainMode) editor.selectedId = null;
+  const wasBlur = editor.blurDragging;
   editor.blurDragging = false;
+  editor.blurDragBase = null;
   if (editor.crop) editor.crop.action = null;
   lockVerticalSwipe(true);
-  if (wasDragging || mainMode || moved || wasCompare) renderEditor();
+  if (wasDragging || mainMode || moved || wasCompare || wasBlur) renderEditor();
 }
 editorCanvas.addEventListener("pointerup", endDrag);
 editorCanvas.addEventListener("pointercancel", endDrag);
@@ -3899,6 +3909,8 @@ const NSFW_URLS = {
   ],
 };
 
+const animePreload = {};
+
 const ANIME_CATS = [
   { id: "neko", label: "неко", tag: "neko", src: "best" },
   { id: "waifu", label: "тян", tag: "waifu", src: "best" },
@@ -4033,8 +4045,21 @@ function closeAnimeDialog() {
   $("anime-dialog").classList.add("hidden");
 }
 
+function preloadAnimeCategory(catId) {
+  if (animePreload[catId]) return;
+  const p = fetchAnimeBlob(catId).then((blob) => { animePreload[catId] = blob; }).catch(() => { delete animePreload[catId]; });
+  animePreload[catId] = p;
+}
+
+function preloadAllAnime() {
+  ANIME_CATS.forEach((cat, i) => {
+    setTimeout(() => preloadAnimeCategory(cat.id), i * 120);
+  });
+}
+
 function openAnimeDialog() {
   editor.pickerToken++;
+  preloadAllAnime();
   const grid = $("anime-grid");
   grid.innerHTML = "";
   ANIME_CATS.forEach((cat) => {
@@ -4056,7 +4081,10 @@ async function chooseAnime(cat, btn) {
   buttons.forEach((b) => { b.disabled = true; });
   status.textContent = "загружаю тяночку…";
   try {
-    const blob = await fetchAnimeBlob(cat.id);
+    let blob = animePreload[cat.id];
+    if (blob && typeof blob.then === "function") blob = await blob.catch(() => null);
+    if (!blob || !blob.size) blob = await fetchAnimeBlob(cat.id);
+    delete animePreload[cat.id];
     if (token !== editor.pickerToken) return;
     loadImageIntoEditor(blob, cat.id);
     closeAnimeDialog();
@@ -4307,7 +4335,10 @@ $("cats-dialog").addEventListener("click", (e) => {
 
 function menuPageWidth() {
   const el = $("menu-pages");
-  return (el && el.parentElement ? el.parentElement.clientWidth : 300);
+  if (!el) return 300;
+  const parentW = el.parentElement ? el.parentElement.clientWidth : 0;
+  if (parentW) return parentW;
+  return Math.round((el.clientWidth || window.innerWidth) / 2) || 300;
 }
 
 function setMenuPage(page, animate) {
@@ -4315,9 +4346,19 @@ function setMenuPage(page, animate) {
   const el = $("menu-pages");
   if (!el) return;
   el.style.transition = animate ? "transform 0.45s cubic-bezier(0.2, 1.4, 0.5, 1)" : "none";
-  el.style.transform = "translateX(" + (page ? -menuPageWidth() : 0) + "px)";
-  const btn = $("btn-menu-page");
-  if (btn) btn.textContent = page ? "← Обратно" : "Дальше →";
+  const x = page ? -menuPageWidth() : 0;
+  if (animate) {
+    void el.offsetWidth;
+    requestAnimationFrame(() => { el.style.transform = "translateX(" + x + "px)"; });
+  } else {
+    el.style.transform = "translateX(" + x + "px)";
+  }
+  const label = $("menu-page-label");
+  const left = $("menu-arrow-left");
+  const right = $("menu-arrow-right");
+  if (label) label.textContent = page ? "Обратно" : "Дальше";
+  if (left) left.classList.toggle("hidden", !page);
+  if (right) right.classList.toggle("hidden", !!page);
 }
 
 $("btn-menu-page").addEventListener("click", () => {

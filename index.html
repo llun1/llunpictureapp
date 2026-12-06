@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Oswald:wght@600&family=Roboto+Condensed:wght@700&family=Montserrat:wght@700&family=Comic+Neue:wght@700&family=Lobster&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=1.30" />
+  <link rel="stylesheet" href="styles.css?v=1.31" />
 </head>
 <body class="dark">
 
@@ -43,7 +43,7 @@
           привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
           приложка чтобы шрифт импакт накладывать и еще приколы делать
         </p>
-        <div class="app-version">версия 1.30</div>
+        <div class="app-version">версия 1.31</div>
         <div class="orbit-wrap" id="orbit-wrap">
           <div class="orbit">
             <span class="orbit-spoke" style="--a:0deg"></span>
@@ -274,7 +274,11 @@
       </div>
 
       <div class="row hidden" id="editor-row-save">
-        <button class="btn menu-flip" id="btn-menu-page">Дальше →</button>
+        <button class="btn menu-flip" id="btn-menu-page">
+          <span class="menu-arrow left hidden" id="menu-arrow-left">←</span>
+          <span id="menu-page-label">Дальше</span>
+          <span class="menu-arrow right" id="menu-arrow-right">→</span>
+        </button>
         <button class="btn primary" id="btn-editor-save">Сохранить</button>
       </div>
     </div>
@@ -398,6 +402,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.30"></script>
+  <script src="app.js?v=1.31"></script>
 </body>
 </html>

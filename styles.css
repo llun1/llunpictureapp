@@ -989,7 +989,7 @@ body.kb-open .kbd-shade { opacity: 1; }
   position: absolute;
   left: 8px;
   top: 50%;
-  transform: translateY(-50%);
+  transform: translateY(calc(-50% + var(--safe-top, 0px) * 0.5));
   z-index: 3;
   display: flex;
   align-items: center;
@@ -1125,3 +1125,8 @@ body.tg-fullscreen #editor-row-save {
   padding-bottom: 8px;
   border-radius: 0;
 }
+
+.menu-flip { position: relative; display: flex; align-items: center; justify-content: center; }
+.menu-arrow { position: absolute; top: 50%; transform: translateY(-50%); }
+.menu-arrow.left { left: 8px; }
+.menu-arrow.right { right: 8px; }
