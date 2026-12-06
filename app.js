@@ -581,7 +581,7 @@ function buildComposite(limit, capOverride, skipHeavy, onlyFormat) {
   for (let i = 0; i <= end && i < editor.layers.length; i++) {
     const op = editor.layers[i];
     if (onlyFormat && ["text", "adjust", "effects", "empty", "watermark", "blur"].indexOf(op.type) !== -1) continue;
-    if (skipHeavy && (op.type === "adjust" || op.type === "effects")) continue;
+    if (skipHeavy && (op.type === "adjust" || op.type === "effects" || op.type === "blur")) continue;
     cv = applyOpToCanvas(cv, op);
   }
 
@@ -4322,15 +4322,26 @@ $("cats-dialog").addEventListener("click", (e) => {
 function setMenuPage(page, animate) {
   editor.menuPage = page;
   const el = $("menu-pages");
-  if (!el) return;
-  el.style.transition = animate ? "transform 0.45s cubic-bezier(0.2, 1.4, 0.5, 1)" : "none";
-  el.classList.toggle("page2", page === 1);
   const label = $("menu-page-label");
   const left = $("menu-arrow-left");
   const right = $("menu-arrow-right");
   if (label) label.textContent = page ? "Обратно" : "Дальше";
   if (left) left.classList.toggle("hidden", !page);
   if (right) right.classList.toggle("hidden", !!page);
+  if (!el) return;
+  const target = page ? "translateX(-50%)" : "translateX(0%)";
+  if (!animate) {
+    el.style.transition = "none";
+    el.style.transform = target;
+    return;
+  }
+  el.style.transition = "none";
+  el.style.transform = page ? "translateX(0%)" : "translateX(-50%)";
+  void el.offsetWidth;
+  el.style.transition = "transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1)";
+  requestAnimationFrame(() => {
+    el.style.transform = target;
+  });
 }
 
 $("btn-menu-page").addEventListener("click", () => {

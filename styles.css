@@ -1130,3 +1130,7 @@ body.tg-fullscreen #editor-row-save {
 .menu-arrow { position: absolute; top: 50%; transform: translateY(-50%); }
 .menu-arrow.left { left: 8px; }
 .menu-arrow.right { right: 8px; }
+
+body.tg-sheet .panel { padding-bottom: max(10px, env(safe-area-inset-bottom)); border-radius: 0 0 18px 18px; }
+body.tg-sheet .stack,
+body.tg-sheet .text-toolbar { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
