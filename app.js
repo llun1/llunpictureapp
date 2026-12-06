@@ -171,6 +171,10 @@ const editor = {
   blurDragBase: null,
   blurAdjusting: false,
   pendingTextEdit: null,
+  imageLoading: false,
+  zoomScale: 1,
+  zoomX: 0,
+  zoomY: 0,
 };
 
 let uid = 1;
@@ -768,11 +772,12 @@ function textMetrics(ctx, item, W, H) {
   lines.forEach((l) => { maxW = Math.max(maxW, ctx.measureText(l).width); });
   ctx.restore();
   const w = maxW;
-  const h = lines.length * lineH;
+  const totalH = lines.length * lineH;
+  const h = (lines.length - 1) * lineH + fontSize;
   const cy = item.y * H;
   const align = item.align || "center";
   const left = align === "left" ? item.x * W : (align === "right" ? item.x * W - w : item.x * W - w / 2);
-  return { cx: item.x * W, cy: cy, w: w, h: h, left: left, top: cy - h / 2 + fontSize * 0.07, fontSize, lineH, lines };
+  return { cx: item.x * W, cy: cy, w: w, h: h, left: left, top: cy - totalH / 2, fontSize, lineH, lines };
 }
 
 function wrapText(ctx, text, maxWidth) {
@@ -1120,7 +1125,7 @@ function drawTextSelection(W, H) {
     m = textMetrics(editorCtx, sel, W, H);
     M = matIdentity();
   }
-  const pad = sel.fontSize * (li >= 0 && li <= limit ? stageInfo(li, limit).H : H) * 0.1 + 6;
+  const pad = sel.fontSize * (li >= 0 && li <= limit ? stageInfo(li, limit).H : H) * 0.04 + 3;
   const pts = [
     [m.left - pad, m.top - pad],
     [m.left + m.w + pad, m.top - pad],
@@ -1317,6 +1322,8 @@ function toggle(id, show) {
 }
 
 function updateAnimeRoll() {
+  const rollEl = $("btn-anime-roll");
+  if (rollEl) { rollEl.disabled = !!editor.imageLoading; rollEl.classList.toggle("disabled", !!editor.imageLoading); }
   const roll = $("btn-anime-roll");
   const rep = $("btn-replace-photo");
   if (!roll || !rep) return;
@@ -1364,6 +1371,7 @@ function syncEditorUI() {
   toggle("editor-demotivator", has && m === "demotivator-preview");
   toggle("editor-watermark", has && m === "watermark");
   toggle("editor-blur", has && m === "blur");
+  toggle("editor-zoom", has && m === "zoom");
   toggle("editor-crop", has && m === "crop");
   toggle("text-toolbar", has && m === "text");
   toggle("editor-row-save", has && !m);
@@ -1371,6 +1379,7 @@ function syncEditorUI() {
   $("editor-empty").classList.toggle("hidden", has);
   editorCanvas.classList.toggle("hidden", !has);
   toggle("btn-back", has);
+  toggle("btn-zoom", has && m !== "zoom");
   updateAnimeRoll();
   updateDims();
   if (!has) setTimeout(positionOrbit, 0);
@@ -1427,6 +1436,8 @@ function syncStrokeUI(stroke) {
 
 // ---------- Загрузка фото ----------
 function loadImageIntoEditor(file, animeCat, natureCat, catCat) {
+  editor.imageLoading = true;
+  updateAnimeRoll();
   const url = URL.createObjectURL(file);
   const img = new Image();
   img.onload = () => {
@@ -1484,10 +1495,16 @@ function loadImageIntoEditor(file, animeCat, natureCat, catCat) {
     if (animeCat) preloadNextAnime();
     else if (natureCat) preloadNextNature();
     else if (catCat) preloadNextCat();
+    editor.imageLoading = false;
+    editor.zoomScale = 1;
+    editor.zoomX = 0;
+    editor.zoomY = 0;
+    editorCanvas.style.transform = "";
+    updateAnimeRoll();
     openHearts();
-    haptic("light");
+    hapticSeries();
   };
-  img.onerror = () => URL.revokeObjectURL(url);
+  img.onerror = () => { editor.imageLoading = false; URL.revokeObjectURL(url); updateAnimeRoll(); };
   img.src = url;
 }
 
@@ -2644,10 +2661,12 @@ function positionKbdClose() {
   const top = vv.offsetTop + vv.height - h - 10;
   const maxTop = (window.innerHeight || vv.height) - h - 10;
   const safeTop = Math.max(10, Math.min(Math.round(top), maxTop)) + "px";
-  const rawKb = window.innerHeight - vv.height - vv.offsetTop;
-  const kb = Math.max(0, Math.min(rawKb, window.innerHeight - 60));
   const shade = $("kbd-shade");
-  if (shade) shade.style.bottom = kb + "px";
+  if (shade) {
+    shade.style.top = safeTop;
+    shade.style.bottom = "auto";
+    shade.style.height = "58px";
+  }
   kbdClose.style.top = safeTop;
   kbdClose.style.bottom = "auto";
   if (kbdPaste) {
@@ -4113,6 +4132,7 @@ $("anime-dialog").addEventListener("click", (e) => {
   if (e.target.id === "anime-dialog") closeAnimeDialog();
 });
 $("btn-anime-roll").addEventListener("click", async () => {
+  if (editor.imageLoading) return;
   if (editor.layers.length > 0) {
     if (!(await askConfirm("Сбросить все слои и загрузить новую картинку?"))) return;
   }
@@ -4719,11 +4739,18 @@ function celebrateHearts() {
   setTimeout(() => wrap.remove(), 2800);
 }
 
-function haptic(kind) {
+let hapticTimer = null;
+function hapticSeries() {
   try {
     if (!tg || !tg.HapticFeedback) return;
-    if (kind === "success") tg.HapticFeedback.notificationOccurred("success");
-    else tg.HapticFeedback.impactOccurred("light");
+    if (hapticTimer) clearTimeout(hapticTimer);
+    const delays = [0, 60, 70, 80, 100, 120, 150, 190];
+    delays.forEach((delay, i) => {
+      hapticTimer = setTimeout(() => {
+        try { tg.HapticFeedback.impactOccurred("light"); } catch (e) { /* ignore */ }
+        if (i === delays.length - 1) hapticTimer = null;
+      }, delay);
+    });
   } catch (e) { /* ignore */ }
 }
 
@@ -4761,8 +4788,100 @@ $("btn-editor-save").addEventListener("click", async () => {
   if (!editor.image || editor.mode === "crop") return;
   await saveAction(editorCanvas.toDataURL("image/png"), "picture.png");
   celebrateHearts();
-  haptic("success");
+  hapticSeries();
 });
+
+function applyZoomTransform() {
+  if (editor.mode !== "zoom") { editorCanvas.style.transform = ""; return; }
+  editorCanvas.style.transformOrigin = "center center";
+  editorCanvas.style.transform = "translate(" + editor.zoomX + "px," + editor.zoomY + "px) scale(" + editor.zoomScale + ")";
+}
+
+function resetZoomView() {
+  editor.zoomScale = 1;
+  editor.zoomX = 0;
+  editor.zoomY = 0;
+  editorCanvas.style.transform = "";
+}
+
+$("btn-zoom").addEventListener("click", () => {
+  if (!editor.image) return;
+  editor.mode = "zoom";
+  resetZoomView();
+  syncEditorUI();
+  renderEditor();
+});
+
+$("btn-zoom-close").addEventListener("click", () => {
+  editor.mode = null;
+  resetZoomView();
+  syncEditorUI();
+  renderEditor();
+});
+
+const zoomPointers = new Map();
+let zoomStartDist = 0;
+let zoomStartScale = 1;
+let zoomLast = null;
+let zoomLastCenter = null;
+
+editorCanvas.addEventListener("pointerdown", (e) => {
+  if (editor.mode !== "zoom") return;
+  zoomPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  try { editorCanvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  if (zoomPointers.size === 1) {
+    zoomLast = { x: e.clientX, y: e.clientY };
+  } else if (zoomPointers.size === 2) {
+    const pts = Array.from(zoomPointers.values());
+    zoomStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+    zoomStartScale = editor.zoomScale;
+    zoomLastCenter = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+  }
+});
+
+editorCanvas.addEventListener("pointermove", (e) => {
+  if (editor.mode !== "zoom" || !zoomPointers.has(e.pointerId)) return;
+  zoomPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (zoomPointers.size >= 2) {
+    const pts = Array.from(zoomPointers.values());
+    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+    editor.zoomScale = Math.max(1, Math.min(5, zoomStartScale * (dist / zoomStartDist)));
+    const center = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+    if (zoomLastCenter) {
+      editor.zoomX += center.x - zoomLastCenter.x;
+      editor.zoomY += center.y - zoomLastCenter.y;
+    }
+    zoomLastCenter = center;
+    applyZoomTransform();
+  } else if (zoomLast) {
+    editor.zoomX += e.clientX - zoomLast.x;
+    editor.zoomY += e.clientY - zoomLast.y;
+    zoomLast = { x: e.clientX, y: e.clientY };
+    applyZoomTransform();
+  }
+});
+
+function zoomPointerEnd(e) {
+  if (editor.mode !== "zoom") return;
+  zoomPointers.delete(e.pointerId);
+  if (zoomPointers.size === 1) {
+    const p = Array.from(zoomPointers.values())[0];
+    zoomLast = { x: p.x, y: p.y };
+    zoomLastCenter = null;
+  } else if (zoomPointers.size === 0) {
+    zoomLast = null;
+    zoomLastCenter = null;
+  }
+}
+editorCanvas.addEventListener("pointerup", zoomPointerEnd);
+editorCanvas.addEventListener("pointercancel", zoomPointerEnd);
+
+editorCanvas.addEventListener("wheel", (e) => {
+  if (editor.mode !== "zoom") return;
+  e.preventDefault();
+  editor.zoomScale = Math.max(1, Math.min(5, editor.zoomScale * (e.deltaY < 0 ? 1.1 : 0.9)));
+  applyZoomTransform();
+}, { passive: false });
 
 // ---------- Инициализация ----------
 async function init() {

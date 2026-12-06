@@ -1150,3 +1150,6 @@ body.tg-sheet .text-toolbar { padding-bottom: max(22px, env(safe-area-inset-bott
   18% { opacity: 1; }
   100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.25) rotate(var(--rot)); }
 }
+
+.zoom-btn { margin-right: 4px; }
+#editor-canvas { transition: transform 0.08s linear; }
