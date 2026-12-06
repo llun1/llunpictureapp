@@ -169,7 +169,7 @@ function layerLabel(op) {
 
 function syncLayerLimitUI() {
   const full = editor.layers.length >= 8;
-  ["btn-editor-edit-text", "btn-editor-effects", "btn-editor-adjust", "btn-editor-format", "btn-editor-add-text"].forEach((id) => {
+  ["btn-editor-edit-text", "btn-editor-effects", "btn-editor-adjust", "btn-editor-format", "btn-editor-add-text", "btn-demotivator", "btn-watermark", "btn-layer-insert"].forEach((id) => {
     const el = $(id);
     if (!el) return;
     el.disabled = full;
@@ -908,6 +908,7 @@ function renderEditorCore() {
     editorCanvas.height = cv.height;
     editorCtx.clearRect(0, 0, cv.width, cv.height);
     editorCtx.drawImage(cv, 0, 0);
+    drawCenterGuides(cv.width, cv.height, editor.texts.find((x) => x.id === editor.selectedId));
     drawTextSelection(cv.width, cv.height);
     return;
   }
@@ -2052,23 +2053,25 @@ function drawCenterGuides(W, H, text) {
   const m = textMetrics(editorCtx, text, st.W, st.H);
   const c = matApply(st.M, m.left + m.w / 2, m.top + m.h / 2);
 
-  const rangeX = W * 0.32;
-  const rangeY = H * 0.32;
+  const rangeX = W * 0.35;
+  const rangeY = H * 0.35;
   const ax = clamp(1 - Math.abs(c[0] - W / 2) / rangeX, 0, 1);
   const ay = clamp(1 - Math.abs(c[1] - H / 2) / rangeY, 0, 1);
 
   editorCtx.save();
-  editorCtx.lineWidth = 2;
-  editorCtx.setLineDash([6, 6]);
-  if (ax > 0.02) {
-    editorCtx.strokeStyle = "rgba(255,154,208," + (Math.pow(ax, 0.7) * 0.95).toFixed(2) + ")";
+  editorCtx.lineWidth = 3;
+  editorCtx.setLineDash([10, 6]);
+  editorCtx.shadowColor = "rgba(255,79,163,0.9)";
+  editorCtx.shadowBlur = 8;
+  if (ax > 0.01) {
+    editorCtx.strokeStyle = "rgba(255,79,163," + (0.25 + ax * 0.75).toFixed(2) + ")";
     editorCtx.beginPath();
     editorCtx.moveTo(W / 2, 0);
     editorCtx.lineTo(W / 2, H);
     editorCtx.stroke();
   }
-  if (ay > 0.02) {
-    editorCtx.strokeStyle = "rgba(255,154,208," + (Math.pow(ay, 0.7) * 0.95).toFixed(2) + ")";
+  if (ay > 0.01) {
+    editorCtx.strokeStyle = "rgba(255,79,163," + (0.25 + ay * 0.75).toFixed(2) + ")";
     editorCtx.beginPath();
     editorCtx.moveTo(0, H / 2);
     editorCtx.lineTo(W, H / 2);
