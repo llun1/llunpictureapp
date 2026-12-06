@@ -1061,7 +1061,7 @@ body.kb-open .kbd-shade { opacity: 1; }
   inset: 0;
   z-index: 260;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
   padding: 16px;
   background: rgba(0,0,0,0.35);
@@ -1076,3 +1076,9 @@ body.kb-open .kbd-shade { opacity: 1; }
   border: 3px solid;
   border-color: var(--btn-hi) var(--btn-lo) var(--btn-lo) var(--btn-hi);
 }
+
+.welcome-buttons .btn,
+.choose-col .btn,
+.choose-col .choose-btn { width: 92px; min-width: 92px; }
+.choose-col { width: 92px; }
+.menu-flip { touch-action: none; user-select: none; }

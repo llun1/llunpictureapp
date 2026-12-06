@@ -84,7 +84,9 @@ function lockAppHeight() {
 lockAppHeight();
 window.addEventListener("orientationchange", () => setTimeout(lockAppHeight, 300));
 window.addEventListener("resize", () => {
-  if (document.activeElement !== $("editor-text-input")) lockAppHeight();
+  const el = document.activeElement;
+  if (el && /INPUT|TEXTAREA/.test(el.tagName)) return;
+  lockAppHeight();
 });
 
 // ---------- Состояние ----------
@@ -96,7 +98,7 @@ const editor = {
   format: "original",
   fit: "crop",
   adjust: { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 },
-  effects: { aberration: 0, jpeg: 0, negative: false },
+  effects: { aberration: 0, jpeg: 0, negative: false, compress: 0 },
   texts: [],
   selectedId: null,
   mode: null,        // null | text | adjust | format | effects | crop
@@ -144,6 +146,7 @@ const editor = {
   demoTitle: "",
   demoCaption: "",
   demoApplied: false,
+  pickerToken: 0,
 };
 
 let uid = 1;
@@ -224,7 +227,7 @@ function hasPendingAdjust() {
 
 function hasPendingEffects() {
   const f = editor.effects;
-  return f.aberration !== 0 || f.jpeg !== 0 || !!f.negative;
+  return f.aberration !== 0 || f.jpeg !== 0 || !!f.negative || f.compress > 0;
 }
 
 function applyAdjustTo(ctx, W, H, params) {
@@ -250,6 +253,7 @@ function applyEffectsTo(ctx, W, H, params) {
     aberration: params.aberration || 0,
     jpeg: params.jpeg || 0,
     negative: !!params.negative,
+    compress: params.compress || 0,
   };
   applySurfaceEffects(ctx, W, H);
   editor.effects = saved;
@@ -743,9 +747,26 @@ function applyAberration(ctx, W, H, pixels) {
   ctx.putImageData(out, 0, 0);
 }
 
+function compressCtx(ctx, W, H, level) {
+  if (!level) return;
+  const t = Math.min(1, level / 8);
+  const targetH = Math.max(144, Math.round(H - (H - 144) * t));
+  if (targetH >= H) return;
+  const targetW = Math.max(1, Math.round((W * targetH) / H));
+  const tmp = document.createElement("canvas");
+  tmp.width = targetW;
+  tmp.height = targetH;
+  tmp.getContext("2d").drawImage(ctx.canvas, 0, 0, targetW, targetH);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(tmp, 0, 0, W, H);
+  ctx.restore();
+}
+
 function applySurfaceEffects(ctx, W, H) {
   const fx = editor.effects;
-  if (!(fx.aberration > 0 || fx.jpeg > 0 || fx.negative)) return;
+  if (!(fx.aberration > 0 || fx.jpeg > 0 || fx.negative || fx.compress > 0)) return;
 
   if (fx.jpeg > 0) {
     pixelateCtx(ctx, W, H, 1 + Math.round((fx.jpeg / 100) * 24));
@@ -780,6 +801,9 @@ function applySurfaceEffects(ctx, W, H) {
 
   if (fx.aberration > 0) {
     applyAberration(ctx, W, H, (fx.aberration / 100) * 30);
+  }
+  if (fx.compress > 0) {
+    compressCtx(ctx, W, H, fx.compress);
   }
 }
 
@@ -1103,6 +1127,7 @@ function syncEffectsUI() {
   const fx = editor.effects;
   $("fx-aberration").value = Math.round(fx.aberration);
   $("fx-jpeg").value = Math.round(fx.jpeg);
+  $("fx-compress").value = Math.round(fx.compress || 0);
   $("btn-fx-negative").classList.toggle("active", !!fx.negative);
 }
 
@@ -1149,7 +1174,7 @@ function loadImageIntoEditor(file, animeCat, natureCat, catCat) {
     editor.format = "original";
     editor.fit = "crop";
     editor.adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 };
-    editor.effects = { aberration: 0, jpeg: 0, negative: false };
+    editor.effects = { aberration: 0, jpeg: 0, negative: false, compress: 0 };
     editor.texts = [];
     editor.layers = [];
     editor.activeLayer = -1;
@@ -1714,7 +1739,7 @@ $("btn-layer-insert").addEventListener("click", () => {
 $("btn-editor-effects").addEventListener("click", () => {
   editor.editingLayerIndex = null;
   editor.formatEditIndex = null;
-  editor.effects = { aberration: 0, jpeg: 0, negative: false };
+  editor.effects = { aberration: 0, jpeg: 0, negative: false, compress: 0 };
   editor.sliderBase = buildComposite(previewLimit());
   editor.mode = "effects";
   syncEffectsUI();
@@ -1735,8 +1760,13 @@ $("btn-fx-negative").addEventListener("click", () => {
   syncEffectsUI();
   scheduleRender();
 });
+$("fx-compress").addEventListener("input", (e) => {
+  editor.effects.compress = Number(e.target.value);
+  scheduleRender();
+});
+
 $("btn-fx-reset").addEventListener("click", () => {
-  editor.effects = { aberration: 0, jpeg: 0, negative: false };
+  editor.effects = { aberration: 0, jpeg: 0, negative: false, compress: 0 };
   syncEffectsUI();
   renderEditor();
 });
@@ -1747,7 +1777,7 @@ $("btn-fx-done").addEventListener("click", () => {
     editor.editingLayerIndex = null;
   } else if (hasPendingEffects()) {
     addLayer({ type: "effects", params: Object.assign({}, editor.effects) });
-    editor.effects = { aberration: 0, jpeg: 0, negative: false };
+    editor.effects = { aberration: 0, jpeg: 0, negative: false, compress: 0 };
     syncEffectsUI();
   }
   editor.mode = null;
@@ -3684,7 +3714,7 @@ function resetToWelcome() {
   editor.catNext = null;
   editor.catToken++;
   editor.adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 };
-  editor.effects = { aberration: 0, jpeg: 0, negative: false };
+  editor.effects = { aberration: 0, jpeg: 0, negative: false, compress: 0 };
   editor.format = "original";
   editor.fit = "crop";
   syncAdjustUI();
@@ -3713,10 +3743,12 @@ $("confirm-yes").addEventListener("click", () => closeConfirm(true));
 $("confirm-no").addEventListener("click", () => closeConfirm(false));
 
 function closeAnimeDialog() {
+  editor.pickerToken++;
   $("anime-dialog").classList.add("hidden");
 }
 
 function openAnimeDialog() {
+  editor.pickerToken++;
   const grid = $("anime-grid");
   grid.innerHTML = "";
   ANIME_CATS.forEach((cat) => {
@@ -3731,6 +3763,7 @@ function openAnimeDialog() {
 }
 
 async function chooseAnime(cat, btn) {
+  const token = ++editor.pickerToken;
   const status = $("anime-status");
   const grid = $("anime-grid");
   const buttons = grid.querySelectorAll("button");
@@ -3738,6 +3771,7 @@ async function chooseAnime(cat, btn) {
   status.textContent = "загружаю тяночку…";
   try {
     const blob = await fetchAnimeBlob(cat.id);
+    if (token !== editor.pickerToken) return;
     loadImageIntoEditor(blob, cat.id);
     closeAnimeDialog();
   } catch (e) {
@@ -3836,10 +3870,12 @@ async function rollNature() {
 }
 
 function closeNatureDialog() {
+  editor.pickerToken++;
   $("nature-dialog").classList.add("hidden");
 }
 
 function openNatureDialog() {
+  editor.pickerToken++;
   const grid = $("nature-grid");
   grid.innerHTML = "";
   NATURE_CATS.forEach((cat) => {
@@ -3854,6 +3890,7 @@ function openNatureDialog() {
 }
 
 async function chooseNature(cat, btn) {
+  const token = ++editor.pickerToken;
   const status = $("nature-status");
   const grid = $("nature-grid");
   const buttons = grid.querySelectorAll("button");
@@ -3861,6 +3898,7 @@ async function chooseNature(cat, btn) {
   status.textContent = "загружаю природу…";
   try {
     const blob = await fetchNatureBlob(cat.id);
+    if (token !== editor.pickerToken) return;
     loadImageIntoEditor(blob, null, cat.id);
     closeNatureDialog();
   } catch (e) {
@@ -3937,10 +3975,12 @@ async function rollCat() {
 }
 
 function closeCatsDialog() {
+  editor.pickerToken++;
   $("cats-dialog").classList.add("hidden");
 }
 
 function openCatsDialog() {
+  editor.pickerToken++;
   const grid = $("cats-grid");
   grid.innerHTML = "";
   CAT_CATS.forEach((cat) => {
@@ -3955,6 +3995,7 @@ function openCatsDialog() {
 }
 
 async function chooseCat(cat, btn) {
+  const token = ++editor.pickerToken;
   const status = $("cats-status");
   const grid = $("cats-grid");
   const buttons = grid.querySelectorAll("button");
@@ -3962,6 +4003,7 @@ async function chooseCat(cat, btn) {
   status.textContent = "загружаю котика…";
   try {
     const blob = await fetchCatBlob(cat.id);
+    if (token !== editor.pickerToken) return;
     loadImageIntoEditor(blob, null, null, cat.id);
     closeCatsDialog();
   } catch (e) {
@@ -3977,10 +4019,35 @@ $("cats-dialog").addEventListener("click", (e) => {
   if (e.target.id === "cats-dialog") closeCatsDialog();
 });
 
-$("btn-menu-page").addEventListener("click", () => {
-  editor.menuPage = editor.menuPage ? 0 : 1;
-  $("menu-pages").classList.toggle("page2", editor.menuPage === 1);
+function setMenuPage(page) {
+  editor.menuPage = page;
+  $("menu-pages").classList.toggle("page2", page === 1);
+}
+
+let pageSwipeStart = null;
+$("btn-menu-page").addEventListener("pointerdown", (e) => {
+  pageSwipeStart = e.clientX;
+  try { $("btn-menu-page").setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
 });
+$("btn-menu-page").addEventListener("pointerup", (e) => {
+  if (pageSwipeStart == null) return;
+  const dx = e.clientX - pageSwipeStart;
+  pageSwipeStart = null;
+  if (dx < -30) setMenuPage(1);
+  else if (dx > 30) setMenuPage(0);
+  else setMenuPage(editor.menuPage ? 0 : 1);
+});
+$("btn-menu-page").addEventListener("pointercancel", () => { pageSwipeStart = null; });
+
+function positionDemoDialog() {
+  const dlg = $("demo-dialog");
+  if (!dlg) return;
+  if (dlg.classList.contains("hidden")) { dlg.style.paddingBottom = ""; return; }
+  const vv = window.visualViewport;
+  if (!vv) { dlg.style.paddingBottom = "16px"; return; }
+  const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+  dlg.style.paddingBottom = Math.max(16, kb + 12) + "px";
+}
 
 function openDemoDialog(title, caption, editIndex) {
   editor.demoTitle = title || "";
@@ -3991,6 +4058,7 @@ function openDemoDialog(title, caption, editIndex) {
   $("demo-caption").value = editor.demoCaption;
   $("demo-dialog").classList.remove("hidden");
   editor.mode = "demotivator";
+  positionDemoDialog();
   syncEditorUI();
 }
 
@@ -4021,6 +4089,12 @@ $("btn-demo-cancel").addEventListener("click", () => {
   renderEditor();
 });
 
+$("demo-title").addEventListener("focus", positionDemoDialog);
+$("demo-caption").addEventListener("focus", positionDemoDialog);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", positionDemoDialog);
+}
+
 $("btn-demo-confirm").addEventListener("click", () => {
   editor.demoTitle = $("demo-title").value.trim();
   editor.demoCaption = $("demo-caption").value.trim();
@@ -4032,16 +4106,20 @@ $("btn-demo-confirm").addEventListener("click", () => {
 });
 
 $("btn-demo-edit").addEventListener("click", () => {
+  editor.mode = null;
+  editor.editingLayerIndex = null;
+  editor.demoApplied = false;
+  syncEditorUI();
+  renderEditor();
+});
+
+$("btn-demo-apply").addEventListener("click", () => {
   $("demo-title").value = editor.demoTitle;
   $("demo-caption").value = editor.demoCaption;
   $("demo-dialog").classList.remove("hidden");
   editor.mode = "demotivator";
+  positionDemoDialog();
   syncEditorUI();
-});
-
-$("btn-demo-apply").addEventListener("click", () => {
-  applyDemo();
-  renderEditor();
 });
 
 $("btn-demo-done").addEventListener("click", () => {
@@ -4238,6 +4316,7 @@ async function init() {
   $("editor-size").max = String(SIZE_STEPS.length - 1);
   buildTicks($("size-ticks"), SIZE_STEPS.length);
   buildTicks($("stroke-ticks"), STROKE_STEPS.length);
+  buildTicks($("compress-ticks"), 9);
   const choose = $("btn-choose-center");
   if (choose) {
     choose.addEventListener("click", () => {

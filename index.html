@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Oswald:wght@600&family=Roboto+Condensed:wght@700&family=Montserrat:wght@700&family=Comic+Neue:wght@700&family=Lobster&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=1.24" />
+  <link rel="stylesheet" href="styles.css?v=1.25" />
 </head>
 <body class="dark">
 
@@ -41,7 +41,7 @@
           привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
           приложка чтобы шрифт импакт накладывать и еще приколы делать
         </p>
-        <div class="app-version">версия 1.24</div>
+        <div class="app-version">версия 1.25</div>
         <div class="orbit-wrap" id="orbit-wrap">
           <div class="orbit">
             <span class="orbit-heart" style="--a:0deg">♥</span>
@@ -94,8 +94,8 @@
 
       <div class="stack hidden" id="editor-demotivator">
         <div class="row">
-          <button class="btn" id="btn-demo-edit">Изменить</button>
-          <button class="btn primary" id="btn-demo-apply">Применить</button>
+          <button class="btn" id="btn-demo-edit">Отменить</button>
+          <button class="btn primary" id="btn-demo-apply">Изменить</button>
         </div>
         <div class="row">
           <button class="btn primary" id="btn-demo-done">Готово</button>
@@ -215,6 +215,13 @@
           <label>Зашакалить</label>
           <input type="range" id="fx-jpeg" min="0" max="100" step="1" value="0" />
         </div>
+        <div class="slider-row">
+          <label>Сжать</label>
+          <div class="range-wrap">
+            <input type="range" id="fx-compress" min="0" max="8" step="1" value="0" />
+            <div class="ticks" id="compress-ticks"></div>
+          </div>
+        </div>
         <div class="row">
           <button class="btn" id="btn-fx-negative">Негатив</button>
           <button class="btn" id="btn-fx-reset">Сбросить</button>
@@ -235,7 +242,7 @@
       </div>
 
       <div class="row hidden" id="editor-row-save">
-        <button class="btn menu-flip" id="btn-menu-page">листать</button>
+        <button class="btn menu-flip" id="btn-menu-page">← Листать →</button>
         <button class="btn primary" id="btn-editor-save">Сохранить</button>
       </div>
     </div>
@@ -359,6 +366,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.24"></script>
+  <script src="app.js?v=1.25"></script>
 </body>
 </html>
