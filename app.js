@@ -1108,6 +1108,36 @@ function drawBaseImage(ctx, W, H) {
 
 // ---------- Демотиватор как инструмент ----------
 // ---------- Рендер ----------
+function textPixelBounds(item, W, H) {
+  const s = 0.25;
+  const sw = Math.max(1, Math.round(W * s));
+  const sh = Math.max(1, Math.round(H * s));
+  const c = document.createElement("canvas");
+  c.width = sw; c.height = sh;
+  const x = c.getContext("2d");
+  x.save();
+  x.scale(s, s);
+  renderText(x, item, W, H);
+  x.restore();
+  const d = x.getImageData(0, 0, sw, sh).data;
+  let minX = sw, minY = sh, maxX = -1, maxY = -1;
+  for (let y = 0; y < sh; y++) {
+    for (let xx = 0; xx < sw; xx++) {
+      if (d[(y * sw + xx) * 4 + 3] > 12) {
+        if (xx < minX) minX = xx;
+        if (xx > maxX) maxX = xx;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < 0) {
+    const m = textMetrics(x, item, W, H);
+    return { left: m.left, top: m.top, right: m.left + m.w, bottom: m.top + m.h };
+  }
+  return { left: minX / s, top: minY / s, right: (maxX + 1) / s, bottom: (maxY + 1) / s };
+}
+
 function drawTextSelection(W, H) {
   if (editor.selectedId == null) return;
   const sel = editor.texts.find((t) => t.id === editor.selectedId);
@@ -1115,22 +1145,22 @@ function drawTextSelection(W, H) {
   const limit = previewLimit();
   const li = editor.layers.findIndex((l) => l.type === "text" && (l.textIds || []).indexOf(sel.id) !== -1);
 
-  let m;
+  let bounds;
   let M;
   if (li >= 0 && li <= limit) {
     const info = stageInfo(li, limit);
-    m = textMetrics(editorCtx, sel, info.W, info.H);
+    bounds = textPixelBounds(sel, info.W, info.H);
     M = info.M;
   } else {
-    m = textMetrics(editorCtx, sel, W, H);
+    bounds = textPixelBounds(sel, W, H);
     M = matIdentity();
   }
-  const pad = sel.fontSize * (li >= 0 && li <= limit ? stageInfo(li, limit).H : H) * 0.04 + 3;
+  const pad = 2;
   const pts = [
-    [m.left - pad, m.top - pad],
-    [m.left + m.w + pad, m.top - pad],
-    [m.left + m.w + pad, m.top + m.h + pad],
-    [m.left - pad, m.top + m.h + pad],
+    [bounds.left - pad, bounds.top - pad],
+    [bounds.right + pad, bounds.top - pad],
+    [bounds.right + pad, bounds.bottom + pad],
+    [bounds.left - pad, bounds.bottom + pad],
   ].map((pt) => matApply(M, pt[0], pt[1]));
 
   editorCtx.save();
@@ -3975,25 +4005,25 @@ async function fetchAnimeOnce(catId) {
     const data = await fetch("https://nekos.best/api/v2/" + tag, { cache: "no-store" }).then((r) => r.json());
     const url = data.results && data.results[0] && data.results[0].url;
     if (!url) throw new Error("no url");
+    const proxy = "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=900&output=webp&q=82";
     try {
-      const direct = await fetch(url, { cache: "force-cache" });
-      if (direct.ok) return await direct.blob();
-    } catch (e) { /* proxy fallback */ }
-    const proxy = "https://images.weserv.nl/?url=" + encodeURIComponent(url.replace(/^https?:\/\//, "")) + "&w=1600";
-    const imgRes = await fetch(proxy, { cache: "force-cache" });
-    if (!imgRes.ok) throw new Error("proxy");
-    return await imgRes.blob();
+      const imgRes = await fetch(proxy, { cache: "force-cache" });
+      if (imgRes.ok) return await imgRes.blob();
+    } catch (e) { /* direct fallback */ }
+    const direct = await fetch(url, { cache: "force-cache" });
+    if (!direct.ok) throw new Error("image");
+    return await direct.blob();
   }
   const list = NSFW_URLS[cat.tag] || NSFW_URLS.explicit;
   const url = list[Math.floor(Math.random() * list.length)];
+  const proxy = "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=900&output=webp&q=82";
   try {
-    const direct = await fetch(url, { cache: "force-cache" });
-    if (direct.ok) return await direct.blob();
-  } catch (e) { /* proxy fallback */ }
-  const proxy = "https://images.weserv.nl/?url=" + encodeURIComponent(url.replace(/^https?:\/\//, "")) + "&w=1600";
-  const imgRes = await fetch(proxy, { cache: "force-cache" });
-  if (!imgRes.ok) throw new Error("proxy");
-  return await imgRes.blob();
+    const imgRes = await fetch(proxy, { cache: "force-cache" });
+    if (imgRes.ok) return await imgRes.blob();
+  } catch (e) { /* direct fallback */ }
+  const direct = await fetch(url, { cache: "force-cache" });
+  if (!direct.ok) throw new Error("image");
+  return await direct.blob();
 }
 
 async function fetchAnimeBlob(catId) {
@@ -4142,6 +4172,13 @@ $("btn-anime-roll").addEventListener("click", async () => {
 });
 
 $("btn-back").addEventListener("click", async () => {
+  if (editor.mode === "zoom") {
+    editor.mode = null;
+    resetZoomView();
+    syncEditorUI();
+    renderEditor();
+    return;
+  }
   if (editor.layers.length > 0) {
     if (!(await askConfirm("точно вернуться?"))) return;
   }
@@ -4744,7 +4781,7 @@ function hapticSeries() {
   try {
     if (!tg || !tg.HapticFeedback) return;
     if (hapticTimer) clearTimeout(hapticTimer);
-    const delays = [0, 60, 70, 80, 100, 120, 150, 190];
+    const delays = Array.from({ length: 24 }, (_, i) => i * 60);
     delays.forEach((delay, i) => {
       hapticTimer = setTimeout(() => {
         try { tg.HapticFeedback.impactOccurred("light"); } catch (e) { /* ignore */ }
@@ -4793,6 +4830,7 @@ $("btn-editor-save").addEventListener("click", async () => {
 
 function applyZoomTransform() {
   if (editor.mode !== "zoom") { editorCanvas.style.transform = ""; return; }
+  clampZoomPan();
   editorCanvas.style.transformOrigin = "center center";
   editorCanvas.style.transform = "translate(" + editor.zoomX + "px," + editor.zoomY + "px) scale(" + editor.zoomScale + ")";
 }
@@ -4822,41 +4860,51 @@ $("btn-zoom-close").addEventListener("click", () => {
 const zoomPointers = new Map();
 let zoomStartDist = 0;
 let zoomStartScale = 1;
-let zoomLast = null;
-let zoomLastCenter = null;
+let zoomStartCenter = null;
+let zoomStartPan = { x: 0, y: 0 };
+let zoomStartPoint = null;
+
+function clampZoomPan() {
+  const w = editorCanvas.clientWidth || editorCanvas.width;
+  const h = editorCanvas.clientHeight || editorCanvas.height;
+  const maxX = Math.max(0, (w * editor.zoomScale - w) / 2);
+  const maxY = Math.max(0, (h * editor.zoomScale - h) / 2);
+  editor.zoomX = Math.max(-maxX, Math.min(maxX, editor.zoomX));
+  editor.zoomY = Math.max(-maxY, Math.min(maxY, editor.zoomY));
+}
 
 editorCanvas.addEventListener("pointerdown", (e) => {
   if (editor.mode !== "zoom") return;
   zoomPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   try { editorCanvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   if (zoomPointers.size === 1) {
-    zoomLast = { x: e.clientX, y: e.clientY };
+    zoomStartPoint = { x: e.clientX, y: e.clientY };
+    zoomStartPan = { x: editor.zoomX, y: editor.zoomY };
   } else if (zoomPointers.size === 2) {
     const pts = Array.from(zoomPointers.values());
     zoomStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
     zoomStartScale = editor.zoomScale;
-    zoomLastCenter = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+    zoomStartCenter = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+    zoomStartPan = { x: editor.zoomX, y: editor.zoomY };
   }
 });
 
 editorCanvas.addEventListener("pointermove", (e) => {
   if (editor.mode !== "zoom" || !zoomPointers.has(e.pointerId)) return;
   zoomPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (zoomPointers.size >= 2) {
+  if (zoomPointers.size >= 2 && zoomStartCenter) {
     const pts = Array.from(zoomPointers.values());
     const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
-    editor.zoomScale = Math.max(1, Math.min(5, zoomStartScale * (dist / zoomStartDist)));
     const center = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
-    if (zoomLastCenter) {
-      editor.zoomX += center.x - zoomLastCenter.x;
-      editor.zoomY += center.y - zoomLastCenter.y;
-    }
-    zoomLastCenter = center;
+    editor.zoomScale = Math.max(1, Math.min(5, zoomStartScale * (dist / zoomStartDist)));
+    editor.zoomX = zoomStartPan.x + (center.x - zoomStartCenter.x);
+    editor.zoomY = zoomStartPan.y + (center.y - zoomStartCenter.y);
+    clampZoomPan();
     applyZoomTransform();
-  } else if (zoomLast) {
-    editor.zoomX += e.clientX - zoomLast.x;
-    editor.zoomY += e.clientY - zoomLast.y;
-    zoomLast = { x: e.clientX, y: e.clientY };
+  } else if (zoomStartPoint) {
+    editor.zoomX = zoomStartPan.x + (e.clientX - zoomStartPoint.x);
+    editor.zoomY = zoomStartPan.y + (e.clientY - zoomStartPoint.y);
+    clampZoomPan();
     applyZoomTransform();
   }
 });
@@ -4866,11 +4914,12 @@ function zoomPointerEnd(e) {
   zoomPointers.delete(e.pointerId);
   if (zoomPointers.size === 1) {
     const p = Array.from(zoomPointers.values())[0];
-    zoomLast = { x: p.x, y: p.y };
-    zoomLastCenter = null;
+    zoomStartPoint = { x: p.x, y: p.y };
+    zoomStartPan = { x: editor.zoomX, y: editor.zoomY };
+    zoomStartCenter = null;
   } else if (zoomPointers.size === 0) {
-    zoomLast = null;
-    zoomLastCenter = null;
+    zoomStartPoint = null;
+    zoomStartCenter = null;
   }
 }
 editorCanvas.addEventListener("pointerup", zoomPointerEnd);
@@ -4879,7 +4928,8 @@ editorCanvas.addEventListener("pointercancel", zoomPointerEnd);
 editorCanvas.addEventListener("wheel", (e) => {
   if (editor.mode !== "zoom") return;
   e.preventDefault();
-  editor.zoomScale = Math.max(1, Math.min(5, editor.zoomScale * (e.deltaY < 0 ? 1.1 : 0.9)));
+  editor.zoomScale = Math.max(1, Math.min(5, editor.zoomScale * (e.deltaY < 0 ? 1.08 : 0.92)));
+  clampZoomPan();
   applyZoomTransform();
 }, { passive: false });
 

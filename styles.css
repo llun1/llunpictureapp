@@ -1152,4 +1152,4 @@ body.tg-sheet .text-toolbar { padding-bottom: max(22px, env(safe-area-inset-bott
 }
 
 .zoom-btn { margin-right: 4px; }
-#editor-canvas { transition: transform 0.08s linear; }
+#editor-canvas { transition: none; }
