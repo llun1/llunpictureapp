@@ -169,6 +169,7 @@ const editor = {
   blurDragging: false,
   blurDragOffset: { x: 0, y: 0 },
   blurDragBase: null,
+  blurAdjusting: false,
 };
 
 let uid = 1;
@@ -579,7 +580,7 @@ function buildComposite(limit, capOverride, skipHeavy, onlyFormat) {
   const end = limit == null ? editor.layers.length - 1 : limit;
   for (let i = 0; i <= end && i < editor.layers.length; i++) {
     const op = editor.layers[i];
-    if (onlyFormat && ["text", "adjust", "effects", "empty"].indexOf(op.type) !== -1) continue;
+    if (onlyFormat && ["text", "adjust", "effects", "empty", "watermark", "blur"].indexOf(op.type) !== -1) continue;
     if (skipHeavy && (op.type === "adjust" || op.type === "effects")) continue;
     cv = applyOpToCanvas(cv, op);
   }
@@ -1167,7 +1168,7 @@ function renderEditorCore() {
   if (editor.mode === "blur") {
     const baseLimit = editor.editingLayerIndex != null ? editor.editingLayerIndex - 1 : previewLimit();
     let cv;
-    if (editor.blurDragging && editor.blurDragBase) {
+    if ((editor.blurDragging || editor.blurAdjusting) && editor.blurDragBase) {
       cv = copyCanvas(editor.blurDragBase);
     } else {
       cv = buildComposite(baseLimit);
@@ -1978,6 +1979,8 @@ $("btn-layer-insert").addEventListener("click", () => {
     editor.blurRadius = op.radius != null ? op.radius : 35;
     editor.blurTransition = op.transition != null ? op.transition : 25;
     editor.blurCenter = { x: op.cx != null ? op.cx : 0.5, y: op.cy != null ? op.cy : 0.5 };
+    editor.blurDragBase = null;
+    editor.blurAdjusting = false;
     editor.mode = "blur";
     syncBlurSliders();
     syncEditorUI();
@@ -2548,7 +2551,7 @@ editorCanvas.addEventListener("pointerdown", (e) => {
         editor.compareOriginal = true;
         renderEditor();
       }
-    }, 500);
+    }, 270);
   }
 });
 
@@ -2585,6 +2588,7 @@ function endDrag() {
   if (mainMode) editor.selectedId = null;
   const wasBlur = editor.blurDragging;
   editor.blurDragging = false;
+  editor.blurAdjusting = false;
   editor.blurDragBase = null;
   if (editor.crop) editor.crop.action = null;
   lockVerticalSwipe(true);
@@ -3909,8 +3913,6 @@ const NSFW_URLS = {
   ],
 };
 
-const animePreload = {};
-
 const ANIME_CATS = [
   { id: "neko", label: "неко", tag: "neko", src: "best" },
   { id: "waifu", label: "тян", tag: "waifu", src: "best" },
@@ -4045,21 +4047,8 @@ function closeAnimeDialog() {
   $("anime-dialog").classList.add("hidden");
 }
 
-function preloadAnimeCategory(catId) {
-  if (animePreload[catId]) return;
-  const p = fetchAnimeBlob(catId).then((blob) => { animePreload[catId] = blob; }).catch(() => { delete animePreload[catId]; });
-  animePreload[catId] = p;
-}
-
-function preloadAllAnime() {
-  ANIME_CATS.forEach((cat, i) => {
-    setTimeout(() => preloadAnimeCategory(cat.id), i * 120);
-  });
-}
-
 function openAnimeDialog() {
   editor.pickerToken++;
-  preloadAllAnime();
   const grid = $("anime-grid");
   grid.innerHTML = "";
   ANIME_CATS.forEach((cat) => {
@@ -4081,10 +4070,7 @@ async function chooseAnime(cat, btn) {
   buttons.forEach((b) => { b.disabled = true; });
   status.textContent = "загружаю тяночку…";
   try {
-    let blob = animePreload[cat.id];
-    if (blob && typeof blob.then === "function") blob = await blob.catch(() => null);
-    if (!blob || !blob.size) blob = await fetchAnimeBlob(cat.id);
-    delete animePreload[cat.id];
+    const blob = await fetchAnimeBlob(cat.id);
     if (token !== editor.pickerToken) return;
     loadImageIntoEditor(blob, cat.id);
     closeAnimeDialog();
@@ -4333,26 +4319,12 @@ $("cats-dialog").addEventListener("click", (e) => {
   if (e.target.id === "cats-dialog") closeCatsDialog();
 });
 
-function menuPageWidth() {
-  const el = $("menu-pages");
-  if (!el) return 300;
-  const parentW = el.parentElement ? el.parentElement.clientWidth : 0;
-  if (parentW) return parentW;
-  return Math.round((el.clientWidth || window.innerWidth) / 2) || 300;
-}
-
 function setMenuPage(page, animate) {
   editor.menuPage = page;
   const el = $("menu-pages");
   if (!el) return;
   el.style.transition = animate ? "transform 0.45s cubic-bezier(0.2, 1.4, 0.5, 1)" : "none";
-  const x = page ? -menuPageWidth() : 0;
-  if (animate) {
-    void el.offsetWidth;
-    requestAnimationFrame(() => { el.style.transform = "translateX(" + x + "px)"; });
-  } else {
-    el.style.transform = "translateX(" + x + "px)";
-  }
+  el.classList.toggle("page2", page === 1);
   const label = $("menu-page-label");
   const left = $("menu-arrow-left");
   const right = $("menu-arrow-right");
@@ -4525,6 +4497,8 @@ $("wm-apply").addEventListener("click", () => {
 
 $("btn-blur").addEventListener("click", () => {
   editor.editingLayerIndex = null;
+  editor.blurDragBase = null;
+  editor.blurAdjusting = false;
   editor.blurStrength = 60;
   editor.blurRadius = 35;
   editor.blurTransition = 25;
@@ -4543,13 +4517,38 @@ function syncBlurSliders() {
   $("blur-transition").value = editor.blurTransition;
 }
 
-$("blur-strength").addEventListener("input", (e) => { editor.blurStrength = Number(e.target.value); renderEditor(); });
-$("blur-radius").addEventListener("input", (e) => { editor.blurRadius = Number(e.target.value); renderEditor(); });
-$("blur-transition").addEventListener("input", (e) => { editor.blurTransition = Number(e.target.value); renderEditor(); });
+function beginBlurAdjust() {
+  if (!editor.blurDragBase) {
+    const baseLimit = editor.editingLayerIndex != null ? editor.editingLayerIndex - 1 : previewLimit();
+    editor.blurDragBase = buildComposite(baseLimit);
+  }
+  editor.blurAdjusting = true;
+}
+
+["blur-strength", "blur-radius", "blur-transition"].forEach((id) => {
+  const el = $(id);
+  el.addEventListener("input", (e) => {
+    if (id === "blur-strength") editor.blurStrength = Number(e.target.value);
+    if (id === "blur-radius") editor.blurRadius = Number(e.target.value);
+    if (id === "blur-transition") editor.blurTransition = Number(e.target.value);
+    beginBlurAdjust();
+    renderEditor();
+  });
+  el.addEventListener("change", (e) => {
+    if (id === "blur-strength") editor.blurStrength = Number(e.target.value);
+    if (id === "blur-radius") editor.blurRadius = Number(e.target.value);
+    if (id === "blur-transition") editor.blurTransition = Number(e.target.value);
+    editor.blurAdjusting = false;
+    editor.blurDragBase = null;
+    renderEditor();
+  });
+});
 
 $("btn-blur-cancel").addEventListener("click", () => {
   editor.mode = null;
   editor.editingLayerIndex = null;
+  editor.blurDragBase = null;
+  editor.blurAdjusting = false;
   syncEditorUI();
   renderEditor();
 });
@@ -4571,6 +4570,8 @@ $("btn-blur-apply").addEventListener("click", () => {
     addLayer(params);
   }
   editor.mode = null;
+  editor.blurDragBase = null;
+  editor.blurAdjusting = false;
   syncEditorUI();
   renderEditor();
 });
