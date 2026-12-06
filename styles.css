@@ -1134,3 +1134,19 @@ body.tg-fullscreen #editor-row-save {
 body.tg-sheet .panel { padding-bottom: max(10px, env(safe-area-inset-bottom)); border-radius: 0 0 18px 18px; }
 body.tg-sheet .stack,
 body.tg-sheet .text-toolbar { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+
+body.tg-sheet .text-toolbar { padding-bottom: max(22px, env(safe-area-inset-bottom)); border-radius: 0 0 18px 18px; }
+.open-hearts { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 300; }
+.open-heart {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  color: var(--accent);
+  animation: openHeartFly 1.5s ease-out forwards;
+  animation-delay: var(--delay, 0s);
+}
+@keyframes openHeartFly {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  18% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.25) rotate(var(--rot)); }
+}

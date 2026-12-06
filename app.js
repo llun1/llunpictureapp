@@ -170,6 +170,7 @@ const editor = {
   blurDragOffset: { x: 0, y: 0 },
   blurDragBase: null,
   blurAdjusting: false,
+  pendingTextEdit: null,
 };
 
 let uid = 1;
@@ -1128,14 +1129,19 @@ function drawTextSelection(W, H) {
   ].map((pt) => matApply(M, pt[0], pt[1]));
 
   editorCtx.save();
-  editorCtx.strokeStyle = "#ff9ad0";
-  editorCtx.globalAlpha = 0.95;
-  editorCtx.lineWidth = 2;
-  editorCtx.setLineDash([7, 5]);
   editorCtx.beginPath();
   editorCtx.moveTo(pts[0][0], pts[0][1]);
   for (let i = 1; i < pts.length; i++) editorCtx.lineTo(pts[i][0], pts[i][1]);
   editorCtx.closePath();
+  editorCtx.lineWidth = 6;
+  editorCtx.strokeStyle = "rgba(0,0,0,0.55)";
+  editorCtx.setLineDash([]);
+  editorCtx.stroke();
+  editorCtx.lineWidth = 3;
+  editorCtx.strokeStyle = "#ff4fa3";
+  editorCtx.setLineDash([9, 5]);
+  editorCtx.shadowColor = "#ff4fa3";
+  editorCtx.shadowBlur = 6;
   editorCtx.stroke();
   editorCtx.restore();
 }
@@ -1467,7 +1473,7 @@ function loadImageIntoEditor(file, animeCat, natureCat, catCat) {
     editor.selectedId = null;
     editor.mode = null;
     editor.menuPage = 0;
-    $("menu-pages").classList.remove("page2");
+    setMenuPage(0, false);
     editor.crop = null;
     syncAdjustUI();
     syncFormatUI();
@@ -1478,6 +1484,8 @@ function loadImageIntoEditor(file, animeCat, natureCat, catCat) {
     if (animeCat) preloadNextAnime();
     else if (natureCat) preloadNextNature();
     else if (catCat) preloadNextCat();
+    openHearts();
+    haptic("light");
   };
   img.onerror = () => URL.revokeObjectURL(url);
   img.src = url;
@@ -2520,6 +2528,7 @@ editorCanvas.addEventListener("pointerdown", (e) => {
     if (editor.lastTapId === hit.t.id && now - editor.lastTapTime < 320) {
       editor.lastTapId = null;
       editor.lastTapTime = 0;
+      editor.pendingTextEdit = hit.t.id;
       selectText(hit.t.id, false);
       openTextEditor(hit.t);
       return;
@@ -2593,8 +2602,21 @@ function endDrag() {
   if (editor.crop) editor.crop.action = null;
   lockVerticalSwipe(true);
   if (wasDragging || mainMode || moved || wasCompare || wasBlur) renderEditor();
+  if (editor.pendingTextEdit != null) {
+    const t = editor.texts.find((x) => x.id === editor.pendingTextEdit);
+    editor.pendingTextEdit = null;
+    if (t) openTextEditor(t);
+  }
 }
 editorCanvas.addEventListener("pointerup", endDrag);
+
+editorCanvas.addEventListener("click", () => {
+  if (editor.pendingTextEdit != null) {
+    const t = editor.texts.find((x) => x.id === editor.pendingTextEdit);
+    editor.pendingTextEdit = null;
+    if (t) openTextEditor(t);
+  }
+});
 editorCanvas.addEventListener("pointercancel", endDrag);
 
 editorCanvas.addEventListener("touchmove", (e) => {
@@ -4693,6 +4715,34 @@ function celebrateHearts() {
   setTimeout(() => wrap.remove(), 2800);
 }
 
+function haptic(kind) {
+  try {
+    if (!tg || !tg.HapticFeedback) return;
+    if (kind === "success") tg.HapticFeedback.notificationOccurred("success");
+    else tg.HapticFeedback.impactOccurred("light");
+  } catch (e) { /* ignore */ }
+}
+
+function openHearts() {
+  const wrap = document.createElement("div");
+  wrap.className = "open-hearts";
+  document.body.appendChild(wrap);
+  for (let i = 0; i < 22; i++) {
+    const h = document.createElement("span");
+    h.className = "open-heart";
+    h.textContent = "♥";
+    h.style.fontSize = (14 + Math.random() * 20) + "px";
+    const ang = Math.random() * Math.PI * 2;
+    const dist = 90 + Math.random() * 180;
+    h.style.setProperty("--dx", Math.cos(ang) * dist + "px");
+    h.style.setProperty("--dy", Math.sin(ang) * dist + "px");
+    h.style.setProperty("--rot", (Math.random() * 60 - 30) + "deg");
+    h.style.setProperty("--delay", (Math.random() * 0.15) + "s");
+    wrap.appendChild(h);
+  }
+  setTimeout(() => wrap.remove(), 2200);
+}
+
 function setSaveLabel() {
   const btn = $("btn-editor-save");
   if (btn) btn.textContent = isMobile ? "Сохранить" : "Копировать";
@@ -4702,6 +4752,7 @@ $("btn-editor-save").addEventListener("click", async () => {
   if (!editor.image || editor.mode === "crop") return;
   await saveAction(editorCanvas.toDataURL("image/png"), "picture.png");
   celebrateHearts();
+  haptic("success");
 });
 
 // ---------- Инициализация ----------
