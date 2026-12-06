@@ -139,6 +139,7 @@ const editor = {
   editingLayerIndex: null,
   formatEditIndex: null,
   menuPage: 0,
+  watermarkPreview: "",
 };
 
 let uid = 1;
@@ -195,7 +196,8 @@ function syncLayerLimitUI() {
 function addLayer(op) {
   if (editor.layers.length >= 8) return false;
   let at = editor.layers.length;
-  if (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length) at = editor.activeLayer + 1;
+  if (editor.activeLayer === -2) at = 0;
+  else if (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length) at = editor.activeLayer + 1;
   editor.layers.splice(at, 0, op);
   editor.activeLayer = at;
   editor.sliderBase = null;
@@ -368,17 +370,17 @@ function watermarkComposite(cv, op) {
   if (!op.text) return cv;
   const c = copyCanvas(cv);
   const ctx = c.getContext("2d");
-  const size = Math.max(12, Math.round(cv.width * 0.045));
+  const size = Math.max(12, Math.round(cv.width * 0.012));
   ctx.save();
-  ctx.font = "bold " + size + "px Arial, Helvetica, sans-serif";
+  ctx.font = size + "px Arial, Helvetica, sans-serif";
   ctx.textAlign = "right";
   ctx.textBaseline = "bottom";
-  ctx.globalAlpha = 0.55;
-  ctx.lineWidth = Math.max(2, size * 0.08);
-  ctx.strokeStyle = "rgba(0,0,0,0.6)";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(3, size * 0.35);
+  ctx.strokeStyle = "#000000";
   ctx.fillStyle = "#ffffff";
-  const x = cv.width - size * 0.6;
-  const y = cv.height - size * 0.5;
+  const x = cv.width - Math.max(6, size * 0.4);
+  const y = cv.height - Math.max(4, size * 0.25);
   ctx.strokeText(op.text, x, y);
   ctx.fillText(op.text, x, y);
   ctx.restore();
@@ -521,6 +523,9 @@ document.querySelectorAll("[data-nav]").forEach((btn) => {
 
 // ---------- Каваий-украшение верхней полосы ----------
 const DEFAULT_TEXT = "ТЕКСТИК<3";
+
+const WM_KOTO = "Котоматрица - kotomatrix.ru";
+const WM_LLUN = "Ллунькартинка - t.me/llunlane";
 
 const BRANDS = ["llun1", "llunlane", "llunone"];
 
@@ -884,13 +889,24 @@ function renderEditorCore() {
 
   // Быстрый путь: перетаскивание текста — рисуем кэш префикса + двигаемый текст,
   // не пересобирая тяжёлые слои на каждом кадре.
+  if (editor.mode === "watermark") {
+    const baseLimit = editor.editingLayerIndex != null ? editor.editingLayerIndex - 1 : previewLimit();
+    let cv = buildComposite(baseLimit);
+    if (editor.watermarkPreview) cv = watermarkComposite(cv, { text: editor.watermarkPreview });
+    editorCanvas.width = cv.width;
+    editorCanvas.height = cv.height;
+    editorCtx.clearRect(0, 0, cv.width, cv.height);
+    editorCtx.drawImage(cv, 0, 0);
+    return;
+  }
+
   if (editor.mode === "format-crop" && editor.crop) {
     renderCrop();
     return;
   }
 
   if (editor.mode === "format-stretch" && editor.stretchPreview) {
-    let cv = buildComposite();
+    let cv = buildComposite(previewLimit());
     cv = stretchComposite(cv, editor.stretchPreview);
     editorCanvas.width = cv.width;
     editorCanvas.height = cv.height;
@@ -1367,7 +1383,7 @@ $("btn-editor-adjust").addEventListener("click", () => {
   editor.editingLayerIndex = null;
   editor.formatEditIndex = null;
   editor.adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0 };
-  editor.sliderBase = buildComposite();
+  editor.sliderBase = buildComposite(previewLimit());
   editor.mode = "adjust";
   syncAdjustUI();
   syncEditorUI();
@@ -1419,7 +1435,7 @@ $("btn-adjust-done").addEventListener("click", () => {
 
 // ---------- Формат ----------
 function enterFormatCrop() {
-  const base = buildComposite();
+  const base = buildComposite(previewLimit());
   editor.mode = "format-crop";
   editorCanvas.width = base.width;
   editorCanvas.height = base.height;
@@ -1586,7 +1602,9 @@ $("btn-format-done").addEventListener("click", () => {
 // ---------- Слои UI ----------
 $("btn-editor-layers").addEventListener("click", () => {
   editor.mode = "layers";
-  editor.activeLayer = editor.layers.length ? editor.layers.length - 1 : -2;
+  if (editor.activeLayer === -1 || editor.activeLayer >= editor.layers.length) {
+    editor.activeLayer = editor.layers.length ? editor.layers.length - 1 : -2;
+  }
   syncEditorUI();
   syncLayerLimitUI();
   renderLayersUI();
@@ -1624,12 +1642,14 @@ $("btn-layer-insert").addEventListener("click", () => {
   editor.editingLayerIndex = idx;
   if (op.type === "adjust") {
     editor.adjust = Object.assign({}, op.params);
+    editor.sliderBase = buildComposite(idx - 1);
     editor.mode = "adjust";
     syncAdjustUI();
     syncEditorUI();
     renderEditor();
   } else if (op.type === "effects") {
     editor.effects = Object.assign({}, op.params);
+    editor.sliderBase = buildComposite(idx - 1);
     editor.mode = "effects";
     syncEffectsUI();
     syncEditorUI();
@@ -1644,8 +1664,9 @@ $("btn-layer-insert").addEventListener("click", () => {
     syncEditorUI();
     renderEditor();
   } else if (op.type === "watermark") {
-    $("wm-text").value = op.text || "";
+    editor.watermarkPreview = op.text || WM_KOTO;
     editor.mode = "watermark";
+    syncWatermarkUI();
     syncEditorUI();
     renderEditor();
   } else if (op.type === "format" || op.type === "stretch" || op.type === "crop" || op.type === "rotate" || op.type === "flip") {
@@ -1668,7 +1689,7 @@ $("btn-editor-effects").addEventListener("click", () => {
   editor.editingLayerIndex = null;
   editor.formatEditIndex = null;
   editor.effects = { aberration: 0, jpeg: 0, negative: false };
-  editor.sliderBase = buildComposite();
+  editor.sliderBase = buildComposite(previewLimit());
   editor.mode = "effects";
   syncEffectsUI();
   syncEditorUI();
@@ -3958,21 +3979,46 @@ $("btn-demo-done").addEventListener("click", () => {
   renderEditor();
 });
 
+function syncWatermarkUI() {
+  $("wm-koto").classList.toggle("active", editor.watermarkPreview === WM_KOTO);
+  $("wm-llun").classList.toggle("active", editor.watermarkPreview === WM_LLUN);
+}
+
 $("btn-watermark").addEventListener("click", () => {
   editor.editingLayerIndex = null;
+  editor.watermarkPreview = WM_KOTO;
   editor.mode = "watermark";
-  $("wm-text").value = "";
+  syncWatermarkUI();
   syncEditorUI();
+  renderEditor();
 });
 
-$("btn-wm-done").addEventListener("click", () => {
-  const text = $("wm-text").value.trim();
+$("wm-koto").addEventListener("click", () => {
+  editor.watermarkPreview = WM_KOTO;
+  syncWatermarkUI();
+  renderEditor();
+});
+
+$("wm-llun").addEventListener("click", () => {
+  editor.watermarkPreview = WM_LLUN;
+  syncWatermarkUI();
+  renderEditor();
+});
+
+$("wm-cancel").addEventListener("click", () => {
+  editor.mode = null;
+  editor.editingLayerIndex = null;
+  syncEditorUI();
+  renderEditor();
+});
+
+$("wm-apply").addEventListener("click", () => {
   if (editor.editingLayerIndex != null) {
     const op = editor.layers[editor.editingLayerIndex];
-    if (op && op.type === "watermark") op.text = text;
+    if (op && op.type === "watermark") op.text = editor.watermarkPreview;
     editor.editingLayerIndex = null;
-  } else if (text) {
-    addLayer({ type: "watermark", text: text });
+  } else {
+    addLayer({ type: "watermark", text: editor.watermarkPreview });
   }
   editor.mode = null;
   syncEditorUI();

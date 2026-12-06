@@ -1047,3 +1047,11 @@ body.kb-open .kbd-shade { opacity: 1; }
   flex-direction: column;
   gap: 8px;
 }
+
+.menu-flip {
+  background: #fff0f7 !important;
+  border: 2px dashed var(--accent) !important;
+  color: #80004a !important;
+  font-family: "Courier New", monospace;
+  font-weight: bold;
+}

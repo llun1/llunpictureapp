@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Oswald:wght@600&family=Roboto+Condensed:wght@700&family=Montserrat:wght@700&family=Comic+Neue:wght@700&family=Lobster&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=1.22" />
+  <link rel="stylesheet" href="styles.css?v=1.23" />
 </head>
 <body class="dark">
 
@@ -41,7 +41,7 @@
           привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
           приложка чтобы шрифт импакт накладывать и еще приколы делать
         </p>
-        <div class="app-version">версия 1.22</div>
+        <div class="app-version">версия 1.23</div>
         <div class="orbit-wrap" id="orbit-wrap">
           <div class="orbit">
             <span class="orbit-heart" style="--a:0deg">♥</span>
@@ -101,9 +101,13 @@
       </div>
 
       <div class="stack hidden" id="editor-watermark">
-        <input class="text-input" id="wm-text" placeholder="текст вотермарки" maxlength="60" />
         <div class="row">
-          <button class="btn primary" id="btn-wm-done">Готово</button>
+          <button class="btn active" id="wm-koto">Котоматрица</button>
+          <button class="btn" id="wm-llun">Ллунькартинка</button>
+        </div>
+        <div class="row">
+          <button class="btn" id="wm-cancel">Отмена</button>
+          <button class="btn primary" id="wm-apply">Применить</button>
         </div>
       </div>
 
@@ -225,7 +229,7 @@
       </div>
 
       <div class="row hidden" id="editor-row-save">
-        <button class="btn" id="btn-menu-page">листать</button>
+        <button class="btn menu-flip" id="btn-menu-page">листать</button>
         <button class="btn primary" id="btn-editor-save">Сохранить</button>
       </div>
     </div>
@@ -337,6 +341,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.22"></script>
+  <script src="app.js?v=1.23"></script>
 </body>
 </html>
