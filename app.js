@@ -16,6 +16,21 @@ if (tg) {
   } catch (e) { /* ignore */ }
 }
 
+function applyTgMode() {
+  const fs = !!(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.isFullscreen);
+  document.body.classList.toggle("tg-fullscreen", fs);
+  document.body.classList.toggle("tg-sheet", !fs);
+}
+if (tg) {
+  applyTgMode();
+  try {
+    if (tg.onEvent) {
+      tg.onEvent("fullscreenChanged", applyTgMode);
+      tg.onEvent("viewportChanged", applyTgMode);
+    }
+  } catch (e) { /* ignore */ }
+}
+
 function isDarkColor(hex) {
   if (!hex || hex[0] !== "#") return true;
   let c = hex.slice(1);
@@ -152,6 +167,7 @@ const editor = {
   blurTransition: 25,
   blurCenter: { x: 0.5, y: 0.5 },
   blurDragging: false,
+  blurDragOffset: { x: 0, y: 0 },
 };
 
 let uid = 1;
@@ -415,23 +431,62 @@ function watermarkComposite(cv, op) {
   return c;
 }
 
+function boxBlurCanvas(cv, radius) {
+  const w = Math.max(1, Math.round(cv.width * 0.32));
+  const h = Math.max(1, Math.round(cv.height * 0.32));
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const ctx = c.getContext("2d");
+  ctx.drawImage(cv, 0, 0, w, h);
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const r = Math.max(1, Math.round(radius));
+  for (let pass = 0; pass < 3; pass++) {
+    const tmp = new Uint8ClampedArray(d.length);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let sr = 0, sg = 0, sb = 0, n = 0;
+        for (let k = -r; k <= r; k++) {
+          const xx = x + k;
+          if (xx < 0 || xx >= w) continue;
+          const i = (y * w + xx) * 4;
+          sr += d[i]; sg += d[i + 1]; sb += d[i + 2]; n++;
+        }
+        const o = (y * w + x) * 4;
+        tmp[o] = sr / n; tmp[o + 1] = sg / n; tmp[o + 2] = sb / n; tmp[o + 3] = 255;
+      }
+    }
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let sr = 0, sg = 0, sb = 0, n = 0;
+        for (let k = -r; k <= r; k++) {
+          const yy = y + k;
+          if (yy < 0 || yy >= h) continue;
+          const i = (yy * w + x) * 4;
+          sr += tmp[i]; sg += tmp[i + 1]; sb += tmp[i + 2]; n++;
+        }
+        const o = (y * w + x) * 4;
+        d[o] = sr / n; d[o + 1] = sg / n; d[o + 2] = sb / n; d[o + 3] = 255;
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const out = document.createElement("canvas");
+  out.width = cv.width; out.height = cv.height;
+  const octx = out.getContext("2d");
+  octx.imageSmoothingEnabled = true;
+  octx.drawImage(c, 0, 0, cv.width, cv.height);
+  return out;
+}
+
 function backgroundBlurComposite(cv, op) {
   const strength = op.strength || 0;
   if (!strength) return cv;
   const W = cv.width, H = cv.height;
   const t = Math.max(0, Math.min(1, strength / 100));
 
-  const blurred = copyCanvas(cv);
-  const bctx = blurred.getContext("2d");
-  const bs = Math.max(0.04, 0.16 - 0.11 * t);
-  const bw = Math.max(2, Math.round(W * bs));
-  const bh = Math.max(2, Math.round(H * bs));
-  const tmp = document.createElement("canvas");
-  tmp.width = bw; tmp.height = bh;
-  tmp.getContext("2d").drawImage(cv, 0, 0, bw, bh);
-  bctx.clearRect(0, 0, W, H);
-  bctx.imageSmoothingEnabled = true;
-  bctx.drawImage(tmp, 0, 0, W, H);
+  const blurRadius = 1 + t * Math.max(3, Math.round(Math.min(W, H) * 0.025));
+  const blurred = boxBlurCanvas(cv, blurRadius);
 
   const minSide = Math.min(W, H);
   const cx = (op.cx != null ? op.cx : 0.5) * W;
@@ -646,7 +701,8 @@ function marqueeTick(now) {
   }
   requestAnimationFrame(marqueeTick);
   setTimeout(positionOrbit, 50);
-  window.addEventListener("resize", () => setTimeout(positionOrbit, 0));
+  setTimeout(() => setMenuPage(editor.menuPage || 0, false), 60);
+  window.addEventListener("resize", () => { setTimeout(positionOrbit, 0); setMenuPage(editor.menuPage || 0, false); });
 }
 
 function randomizeTopbar() {
@@ -799,11 +855,91 @@ function applyAberration(ctx, W, H, pixels) {
   ctx.putImageData(out, 0, 0);
 }
 
+const DCT_COS = [];
+for (let u = 0; u < 8; u++) {
+  DCT_COS[u] = [];
+  for (let x = 0; x < 8; x++) DCT_COS[u][x] = Math.cos(((2 * x + 1) * u * Math.PI) / 16);
+}
+const JPEG_Q = [
+  16, 11, 10, 16, 24, 40, 51, 61,
+  12, 12, 14, 19, 26, 58, 60, 55,
+  14, 13, 16, 24, 40, 57, 69, 56,
+  14, 17, 22, 29, 51, 87, 80, 62,
+  18, 22, 37, 56, 68, 109, 103, 77,
+  24, 35, 55, 64, 81, 104, 113, 92,
+  49, 64, 78, 87, 103, 121, 120, 101,
+  72, 92, 95, 98, 112, 100, 103, 99,
+];
+
+function fdct1d(src, out) {
+  for (let u = 0; u < 8; u++) {
+    let s = 0;
+    for (let x = 0; x < 8; x++) s += src[x] * DCT_COS[u][x];
+    out[u] = s * (u === 0 ? 0.353553 : 0.5);
+  }
+}
+function idct1d(src, out) {
+  for (let x = 0; x < 8; x++) {
+    let s = 0;
+    for (let u = 0; u < 8; u++) s += (u === 0 ? 0.353553 : 0.5) * src[u] * DCT_COS[u][x];
+    out[x] = s;
+  }
+}
+
+function jpegQuantizeChannel(arr, W, H, quality) {
+  const block = new Float32Array(64);
+  const tmp = new Float32Array(64);
+  const coef = new Float32Array(64);
+  const rowIn = new Float32Array(8);
+  const rowOut = new Float32Array(8);
+  for (let by = 0; by < H; by += 8) {
+    for (let bx = 0; bx < W; bx += 8) {
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+          const yy = Math.min(H - 1, by + y);
+          const xx = Math.min(W - 1, bx + x);
+          block[y * 8 + x] = arr[yy * W + xx];
+        }
+      }
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) rowIn[x] = block[y * 8 + x];
+        fdct1d(rowIn, rowOut);
+        for (let u = 0; u < 8; u++) tmp[y * 8 + u] = rowOut[u];
+      }
+      for (let u = 0; u < 8; u++) {
+        for (let y = 0; y < 8; y++) rowIn[y] = tmp[y * 8 + u];
+        fdct1d(rowIn, rowOut);
+        for (let v = 0; v < 8; v++) coef[v * 8 + u] = rowOut[v];
+      }
+      for (let v = 0; v < 8; v++) {
+        for (let u = 0; u < 8; u++) {
+          const q = JPEG_Q[v * 8 + u] * quality;
+          coef[v * 8 + u] = Math.round(coef[v * 8 + u] / Math.max(1, q));
+        }
+      }
+      for (let u = 0; u < 8; u++) {
+        for (let v = 0; v < 8; v++) rowIn[v] = coef[v * 8 + u] * JPEG_Q[v * 8 + u] * quality;
+        idct1d(rowIn, rowOut);
+        for (let v = 0; v < 8; v++) tmp[v * 8 + u] = rowOut[v];
+      }
+      for (let y = 0; y < 8; y++) {
+        for (let u = 0; u < 8; u++) rowIn[u] = tmp[y * 8 + u];
+        idct1d(rowIn, rowOut);
+        for (let x = 0; x < 8; x++) {
+          const yy = Math.min(H - 1, by + y);
+          const xx = Math.min(W - 1, bx + x);
+          arr[yy * W + xx] = rowOut[x];
+        }
+      }
+    }
+  }
+}
+
 function compressCtx(ctx, W, H, level) {
   if (!level) return;
   const t = Math.min(1, level / 8);
-  const maxH = Math.min(H, 480);
-  const targetH = Math.max(144, Math.round(maxH - (maxH - 144) * t));
+  const baseH = Math.min(H, 480);
+  const targetH = Math.max(144, Math.round(baseH - (baseH - 144) * t));
   if (targetH >= H) return;
   const targetW = Math.max(1, Math.round((W * targetH) / H));
 
@@ -812,55 +948,29 @@ function compressCtx(ctx, W, H, level) {
   small.height = targetH;
   const sctx = small.getContext("2d");
   sctx.drawImage(ctx.canvas, 0, 0, targetW, targetH);
-
-  // замыливание как при пересылке
-  const blur = document.createElement("canvas");
-  blur.width = Math.max(1, Math.round(targetW * (0.45 - 0.25 * t)));
-  blur.height = Math.max(1, Math.round(targetH * (0.45 - 0.25 * t)));
-  blur.getContext("2d").drawImage(small, 0, 0, blur.width, blur.height);
-  sctx.clearRect(0, 0, targetW, targetH);
-  sctx.imageSmoothingEnabled = true;
-  sctx.drawImage(blur, 0, 0, targetW, targetH);
-
   const img = sctx.getImageData(0, 0, targetW, targetH);
   const d = img.data;
-  const step = 3 + t * 34;
 
-  // хроматическое усреднение 2x2 (цветовое размытие)
-  for (let y = 0; y < targetH; y += 2) {
-    for (let x = 0; x < targetW; x += 2) {
-      let r = 0, g = 0, b = 0, n = 0;
-      for (let yy = y; yy < Math.min(y + 2, targetH); yy++) {
-        for (let xx = x; xx < Math.min(x + 2, targetW); xx++) {
-          const i = (yy * targetW + xx) * 4;
-          r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
-        }
-      }
-      r /= n; g /= n; b /= n;
-      for (let yy = y; yy < Math.min(y + 2, targetH); yy++) {
-        for (let xx = x; xx < Math.min(x + 2, targetW); xx++) {
-          const i = (yy * targetW + xx) * 4;
-          d[i] = r; d[i + 1] = g; d[i + 2] = b;
-        }
-      }
-    }
+  const Y = new Float32Array(targetW * targetH);
+  const Cb = new Float32Array(targetW * targetH);
+  const Cr = new Float32Array(targetW * targetH);
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    Y[p] = 0.299 * r + 0.587 * g + 0.114 * b;
+    Cb[p] = -0.168736 * r - 0.331264 * g + 0.5 * b + 128;
+    Cr[p] = 0.5 * r - 0.418688 * g - 0.081312 * b + 128;
   }
 
-  // постеризация + ringing по краям
-  for (let y = 0; y < targetH; y++) {
-    for (let x = 0; x < targetW; x++) {
-      const i = (y * targetW + x) * 4;
-      const iL = (y * targetW + Math.max(0, x - 1)) * 4;
-      const iR = (y * targetW + Math.min(targetW - 1, x + 1)) * 4;
-      const iU = (Math.max(0, y - 1) * targetW + x) * 4;
-      const iD = (Math.min(targetH - 1, y + 1) * targetW + x) * 4;
-      for (let c = 0; c < 3; c++) {
-        const avg = (d[iL + c] + d[iR + c] + d[iU + c] + d[iD + c]) / 4;
-        let v = d[i + c] + (d[i + c] - avg) * t * 1.6;
-        v = Math.round(v / step) * step;
-        d[i + c] = Math.max(0, Math.min(255, v));
-      }
-    }
+  const q = 0.65 + t * 9.5;
+  jpegQuantizeChannel(Y, targetW, targetH, q);
+  jpegQuantizeChannel(Cb, targetW, targetH, q * 1.8);
+  jpegQuantizeChannel(Cr, targetW, targetH, q * 1.8);
+
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+    const y = Y[p], cb = Cb[p] - 128, cr = Cr[p] - 128;
+    d[i] = Math.max(0, Math.min(255, y + 1.402 * cr));
+    d[i + 1] = Math.max(0, Math.min(255, y - 0.344136 * cb - 0.714136 * cr));
+    d[i + 2] = Math.max(0, Math.min(255, y + 1.772 * cb));
   }
   sctx.putImageData(img, 0, 0);
 
@@ -2044,15 +2154,15 @@ function handleBlurDown(e) {
   const r = Math.max(30, editor.blurRadius / 100 * Math.min(W, H));
   if (Math.hypot(p.x - cx, p.y - cy) > r + 20) return;
   editor.blurDragging = true;
+  editor.blurDragOffset = { x: p.x - cx, y: p.y - cy };
   try { editorCanvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-  handleBlurMove(e);
 }
 
 function handleBlurMove(e) {
   if (!editor.blurDragging) return;
   const p = canvasPoint(e);
-  editor.blurCenter.x = clamp(p.x / editorCanvas.width, 0, 1);
-  editor.blurCenter.y = clamp(p.y / editorCanvas.height, 0, 1);
+  editor.blurCenter.x = clamp((p.x - editor.blurDragOffset.x) / editorCanvas.width, 0, 1);
+  editor.blurCenter.y = clamp((p.y - editor.blurDragOffset.y) / editorCanvas.height, 0, 1);
   renderEditor();
 }
 
@@ -4186,39 +4296,67 @@ $("cats-dialog").addEventListener("click", (e) => {
   if (e.target.id === "cats-dialog") closeCatsDialog();
 });
 
-function setMenuPage(page) {
+function menuPageWidth() {
+  const el = $("menu-pages");
+  return (el && el.parentElement ? el.parentElement.clientWidth : 300);
+}
+
+function setMenuPage(page, animate) {
   editor.menuPage = page;
-  $("menu-pages").classList.toggle("page2", page === 1);
+  const el = $("menu-pages");
+  if (!el) return;
+  el.style.transition = animate ? "transform 0.45s cubic-bezier(0.2, 1.4, 0.5, 1)" : "none";
+  el.style.transform = "translateX(" + (page ? -menuPageWidth() : 0) + "px)";
 }
 
 let pageSwipeStart = null;
+let pageSwipeBase = 0;
+let pageSwipeDragging = false;
+
 $("btn-menu-page").addEventListener("pointerdown", (e) => {
   pageSwipeStart = e.clientX;
+  pageSwipeBase = editor.menuPage;
+  pageSwipeDragging = true;
+  $("menu-pages").style.transition = "none";
   try { $("btn-menu-page").setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
 });
-$("btn-menu-page").addEventListener("pointerup", (e) => {
-  if (pageSwipeStart == null) return;
+
+$("btn-menu-page").addEventListener("pointermove", (e) => {
+  if (!pageSwipeDragging || pageSwipeStart == null) return;
   const dx = e.clientX - pageSwipeStart;
-  pageSwipeStart = null;
-  if (dx < -30) setMenuPage(1);
-  else if (dx > 30) setMenuPage(0);
-  else setMenuPage(editor.menuPage ? 0 : 1);
+  const base = pageSwipeBase ? -menuPageWidth() : 0;
+  $("menu-pages").style.transform = "translateX(" + (base + dx) + "px)";
 });
-$("btn-menu-page").addEventListener("pointercancel", () => { pageSwipeStart = null; });
+
+$("btn-menu-page").addEventListener("pointerup", (e) => {
+  if (!pageSwipeDragging || pageSwipeStart == null) return;
+  const dx = e.clientX - pageSwipeStart;
+  pageSwipeDragging = false;
+  pageSwipeStart = null;
+  let target;
+  if (Math.abs(dx) > 30) target = editor.menuPage ? 0 : 1;
+  else target = editor.menuPage ? 0 : 1;
+  setMenuPage(target, true);
+});
+
+$("btn-menu-page").addEventListener("pointercancel", () => { pageSwipeStart = null; pageSwipeDragging = false; });
 
 function positionDemoDialog() {
   const dlg = $("demo-dialog");
-  if (!dlg) return;
+  if (!dlg || dlg.classList.contains("hidden")) return;
   const card = dlg.querySelector(".demo-card");
   if (!card) return;
-  if (dlg.classList.contains("hidden")) return;
   const vv = window.visualViewport;
-  const kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+  const vw = vv ? vv.width : window.innerWidth;
+  const vh = vv ? vv.height : window.innerHeight;
+  const ox = vv ? vv.offsetLeft : 0;
+  const oy = vv ? vv.offsetTop : 0;
   card.style.position = "fixed";
-  card.style.left = "50%";
+  card.style.left = (ox + vw / 2) + "px";
+  card.style.top = (oy + Math.max(12, vh - card.offsetHeight - 12)) + "px";
+  card.style.bottom = "auto";
   card.style.transform = "translateX(-50%)";
-  card.style.bottom = (kb + 12) + "px";
-  card.style.maxHeight = ((vv ? vv.height : window.innerHeight) - 24) + "px";
+  card.style.maxHeight = Math.max(120, vh - 24) + "px";
   card.style.overflowY = "auto";
 }
 
@@ -4231,7 +4369,7 @@ function openDemoDialog(title, caption, editIndex) {
   $("demo-caption").value = editor.demoCaption;
   $("demo-dialog").classList.remove("hidden");
   editor.mode = "demotivator";
-  positionDemoDialog();
+  requestAnimationFrame(positionDemoDialog);
   syncEditorUI();
 }
 
@@ -4266,6 +4404,7 @@ $("demo-title").addEventListener("focus", positionDemoDialog);
 $("demo-caption").addEventListener("focus", positionDemoDialog);
 if (window.visualViewport) {
   window.visualViewport.addEventListener("resize", positionDemoDialog);
+  window.visualViewport.addEventListener("scroll", positionDemoDialog);
 }
 
 $("btn-demo-confirm").addEventListener("click", () => {
@@ -4541,7 +4680,6 @@ async function init() {
   $("editor-size").max = String(SIZE_STEPS.length - 1);
   buildTicks($("size-ticks"), SIZE_STEPS.length);
   buildTicks($("stroke-ticks"), STROKE_STEPS.length);
-  buildTicks($("compress-ticks"), 9);
   const choose = $("btn-choose-center");
   if (choose) {
     choose.addEventListener("click", () => {

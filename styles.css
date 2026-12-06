@@ -1100,3 +1100,22 @@ body.kb-open .kbd-shade { opacity: 1; }
   100% { opacity: 0; }
 }
 .orbit-spoke { animation: spokeFade 4s ease forwards; }
+
+.tg-top-spacer {
+  display: none;
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 54px;
+  background: #000000;
+  z-index: 500;
+}
+body.tg-fullscreen .tg-top-spacer { display: block; }
+body.tg-fullscreen .topbar { margin-top: 54px; }
+body.tg-sheet #editor-row-save {
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+  border-radius: 0 0 18px 18px;
+}
+body.tg-fullscreen #editor-row-save {
+  padding-bottom: 8px;
+  border-radius: 0;
+}
