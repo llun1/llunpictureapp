@@ -492,15 +492,19 @@ function backgroundBlurComposite(cv, op) {
   const cx = (op.cx != null ? op.cx : 0.5) * W;
   const cy = (op.cy != null ? op.cy : 0.5) * H;
   const r = Math.max(0, (op.radius != null ? op.radius : 35)) / 100 * minSide;
-  const tr = Math.max(1, (op.transition != null ? op.transition : 25)) / 100 * minSide;
+  const tr = Math.max(0, (op.transition != null ? op.transition : 25)) / 100 * minSide;
 
   const mask = document.createElement("canvas");
   mask.width = W; mask.height = H;
   const mctx = mask.getContext("2d");
-  const grad = mctx.createRadialGradient(cx, cy, r, cx, cy, Math.max(r + 1, r + tr));
-  grad.addColorStop(0, "rgba(255,255,255,0)");
-  grad.addColorStop(1, "rgba(255,255,255,255)");
-  mctx.fillStyle = grad;
+  if (r <= 0.5 && tr <= 0.5) {
+    mctx.fillStyle = "#ffffff";
+  } else {
+    const grad = mctx.createRadialGradient(cx, cy, Math.max(0, r), cx, cy, Math.max(r + 1, r + tr));
+    grad.addColorStop(0, "rgba(255,255,255,0)");
+    grad.addColorStop(1, "rgba(255,255,255,255)");
+    mctx.fillStyle = grad;
+  }
   mctx.fillRect(0, 0, W, H);
 
   const bg = copyCanvas(blurred);
@@ -937,7 +941,7 @@ function jpegQuantizeChannel(arr, W, H, quality) {
 
 function compressCtx(ctx, W, H, level) {
   if (!level) return;
-  const t = Math.min(1, level / 8);
+  const t = Math.min(1, level / 100);
   const baseH = Math.min(H, 480);
   const targetH = Math.max(144, Math.round(baseH - (baseH - 144) * t));
   if (targetH >= H) return;
@@ -1181,6 +1185,11 @@ function renderEditorCore() {
     editorCtx.setLineDash([8, 6]);
     editorCtx.beginPath();
     editorCtx.arc(editor.blurCenter.x * cv.width, editor.blurCenter.y * cv.height, Math.max(4, r), 0, Math.PI * 2);
+    editorCtx.stroke();
+    editorCtx.globalAlpha = 0.55;
+    editorCtx.setLineDash([4, 6]);
+    editorCtx.beginPath();
+    editorCtx.arc(editor.blurCenter.x * cv.width, editor.blurCenter.y * cv.height, Math.max(6, r + editor.blurTransition / 100 * minSide), 0, Math.PI * 2);
     editorCtx.stroke();
     editorCtx.restore();
     return;
@@ -4307,39 +4316,13 @@ function setMenuPage(page, animate) {
   if (!el) return;
   el.style.transition = animate ? "transform 0.45s cubic-bezier(0.2, 1.4, 0.5, 1)" : "none";
   el.style.transform = "translateX(" + (page ? -menuPageWidth() : 0) + "px)";
+  const btn = $("btn-menu-page");
+  if (btn) btn.textContent = page ? "← Обратно" : "Дальше →";
 }
 
-let pageSwipeStart = null;
-let pageSwipeBase = 0;
-let pageSwipeDragging = false;
-
-$("btn-menu-page").addEventListener("pointerdown", (e) => {
-  pageSwipeStart = e.clientX;
-  pageSwipeBase = editor.menuPage;
-  pageSwipeDragging = true;
-  $("menu-pages").style.transition = "none";
-  try { $("btn-menu-page").setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+$("btn-menu-page").addEventListener("click", () => {
+  setMenuPage(editor.menuPage ? 0 : 1, true);
 });
-
-$("btn-menu-page").addEventListener("pointermove", (e) => {
-  if (!pageSwipeDragging || pageSwipeStart == null) return;
-  const dx = e.clientX - pageSwipeStart;
-  const base = pageSwipeBase ? -menuPageWidth() : 0;
-  $("menu-pages").style.transform = "translateX(" + (base + dx) + "px)";
-});
-
-$("btn-menu-page").addEventListener("pointerup", (e) => {
-  if (!pageSwipeDragging || pageSwipeStart == null) return;
-  const dx = e.clientX - pageSwipeStart;
-  pageSwipeDragging = false;
-  pageSwipeStart = null;
-  let target;
-  if (Math.abs(dx) > 30) target = editor.menuPage ? 0 : 1;
-  else target = editor.menuPage ? 0 : 1;
-  setMenuPage(target, true);
-});
-
-$("btn-menu-page").addEventListener("pointercancel", () => { pageSwipeStart = null; pageSwipeDragging = false; });
 
 function positionDemoDialog() {
   const dlg = $("demo-dialog");
@@ -4347,16 +4330,16 @@ function positionDemoDialog() {
   const card = dlg.querySelector(".demo-card");
   if (!card) return;
   const vv = window.visualViewport;
-  const vw = vv ? vv.width : window.innerWidth;
-  const vh = vv ? vv.height : window.innerHeight;
-  const ox = vv ? vv.offsetLeft : 0;
   const oy = vv ? vv.offsetTop : 0;
+  const vh = vv ? vv.height : window.innerHeight;
+  const fullscreen = document.body.classList.contains("tg-fullscreen");
+  const top = oy + (fullscreen ? 110 : 70);
   card.style.position = "fixed";
-  card.style.left = (ox + vw / 2) + "px";
-  card.style.top = (oy + Math.max(12, vh - card.offsetHeight - 12)) + "px";
+  card.style.left = "50%";
+  card.style.top = top + "px";
   card.style.bottom = "auto";
   card.style.transform = "translateX(-50%)";
-  card.style.maxHeight = Math.max(120, vh - 24) + "px";
+  card.style.maxHeight = Math.max(120, vh - (fullscreen ? 122 : 82)) + "px";
   card.style.overflowY = "auto";
 }
 
