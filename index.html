@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Oswald:wght@600&family=Roboto+Condensed:wght@700&family=Montserrat:wght@700&family=Comic+Neue:wght@700&family=Lobster&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=1.23" />
+  <link rel="stylesheet" href="styles.css?v=1.24" />
 </head>
 <body class="dark">
 
@@ -41,7 +41,7 @@
           привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
           приложка чтобы шрифт импакт накладывать и еще приколы делать
         </p>
-        <div class="app-version">версия 1.23</div>
+        <div class="app-version">версия 1.24</div>
         <div class="orbit-wrap" id="orbit-wrap">
           <div class="orbit">
             <span class="orbit-heart" style="--a:0deg">♥</span>
@@ -93,8 +93,10 @@
       </div>
 
       <div class="stack hidden" id="editor-demotivator">
-        <input class="text-input" id="demo-title" placeholder="заголовок" maxlength="80" />
-        <input class="text-input" id="demo-caption" placeholder="подпись" maxlength="120" />
+        <div class="row">
+          <button class="btn" id="btn-demo-edit">Изменить</button>
+          <button class="btn primary" id="btn-demo-apply">Применить</button>
+        </div>
         <div class="row">
           <button class="btn primary" id="btn-demo-done">Готово</button>
         </div>
@@ -104,6 +106,10 @@
         <div class="row">
           <button class="btn active" id="wm-koto">Котоматрица</button>
           <button class="btn" id="wm-llun">Ллунькартинка</button>
+        </div>
+        <div class="slider-row">
+          <label>Размер</label>
+          <input type="range" id="wm-size" min="10" max="28" step="1" value="14" />
         </div>
         <div class="row">
           <button class="btn" id="wm-cancel">Отмена</button>
@@ -339,8 +345,20 @@
     </div>
   </div>
 
+  <div class="demo-dialog hidden" id="demo-dialog">
+    <div class="demo-card">
+      <div class="anime-title">демотиватор</div>
+      <input class="text-input" id="demo-title" placeholder="заголовок" maxlength="80" />
+      <input class="text-input" id="demo-caption" placeholder="подпись" maxlength="120" />
+      <div class="row">
+        <button class="btn" id="btn-demo-cancel">Отмена</button>
+        <button class="btn primary" id="btn-demo-confirm">Готово</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.23"></script>
+  <script src="app.js?v=1.24"></script>
 </body>
 </html>

@@ -1055,3 +1055,24 @@ body.kb-open .kbd-shade { opacity: 1; }
   font-family: "Courier New", monospace;
   font-weight: bold;
 }
+
+.demo-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0,0,0,0.35);
+}
+.demo-card {
+  width: min(90vw, 380px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--panel);
+  border: 3px solid;
+  border-color: var(--btn-hi) var(--btn-lo) var(--btn-lo) var(--btn-hi);
+}

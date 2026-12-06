@@ -140,6 +140,10 @@ const editor = {
   formatEditIndex: null,
   menuPage: 0,
   watermarkPreview: "",
+  watermarkSize: 14,
+  demoTitle: "",
+  demoCaption: "",
+  demoApplied: false,
 };
 
 let uid = 1;
@@ -368,21 +372,35 @@ function demotivatorComposite(cv, op) {
 
 function watermarkComposite(cv, op) {
   if (!op.text) return cv;
+  const size = Math.max(10, Math.min(28, Number(op.size) || 14));
+  const tmp = document.createElement("canvas");
+  const tctx = tmp.getContext("2d");
+  tctx.font = size + "px Arial, Helvetica, sans-serif";
+  const tw = Math.ceil(tctx.measureText(op.text).width) + 8;
+  const th = Math.ceil(size * 1.4) + 4;
+  if (tw < 1 || th < 1) return cv;
+  tmp.width = tw;
+  tmp.height = th;
+  const ctx2 = tmp.getContext("2d");
+  ctx2.font = size + "px Arial, Helvetica, sans-serif";
+  ctx2.textAlign = "left";
+  ctx2.textBaseline = "top";
+  ctx2.lineJoin = "round";
+  ctx2.lineWidth = Math.max(2, size * 0.3);
+  ctx2.strokeStyle = "#000000";
+  ctx2.fillStyle = "#ffffff";
+  ctx2.strokeText(op.text, 4, 2);
+  ctx2.fillText(op.text, 4, 2);
+
   const c = copyCanvas(cv);
   const ctx = c.getContext("2d");
-  const size = Math.max(12, Math.round(cv.width * 0.012));
+  const scale = Math.min(2, (cv.width - 20) / tmp.width);
+  const dw = Math.round(tmp.width * scale);
+  const dh = Math.round(tmp.height * scale);
+  const pad = Math.max(6, Math.round(size * 0.5));
   ctx.save();
-  ctx.font = size + "px Arial, Helvetica, sans-serif";
-  ctx.textAlign = "right";
-  ctx.textBaseline = "bottom";
-  ctx.lineJoin = "round";
-  ctx.lineWidth = Math.max(3, size * 0.35);
-  ctx.strokeStyle = "#000000";
-  ctx.fillStyle = "#ffffff";
-  const x = cv.width - Math.max(6, size * 0.4);
-  const y = cv.height - Math.max(4, size * 0.25);
-  ctx.strokeText(op.text, x, y);
-  ctx.fillText(op.text, x, y);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(tmp, cv.width - dw - pad, cv.height - dh - pad, dw, dh);
   ctx.restore();
   return c;
 }
@@ -889,10 +907,21 @@ function renderEditorCore() {
 
   // Быстрый путь: перетаскивание текста — рисуем кэш префикса + двигаемый текст,
   // не пересобирая тяжёлые слои на каждом кадре.
+  if (editor.mode === "demotivator-preview" && !editor.demoApplied) {
+    const baseLimit = editor.editingLayerIndex != null ? editor.editingLayerIndex - 1 : previewLimit();
+    let cv = buildComposite(baseLimit);
+    cv = demotivatorComposite(cv, { title: editor.demoTitle, caption: editor.demoCaption });
+    editorCanvas.width = cv.width;
+    editorCanvas.height = cv.height;
+    editorCtx.clearRect(0, 0, cv.width, cv.height);
+    editorCtx.drawImage(cv, 0, 0);
+    return;
+  }
+
   if (editor.mode === "watermark") {
     const baseLimit = editor.editingLayerIndex != null ? editor.editingLayerIndex - 1 : previewLimit();
     let cv = buildComposite(baseLimit);
-    if (editor.watermarkPreview) cv = watermarkComposite(cv, { text: editor.watermarkPreview });
+    if (editor.watermarkPreview) cv = watermarkComposite(cv, { text: editor.watermarkPreview, size: editor.watermarkSize });
     editorCanvas.width = cv.width;
     editorCanvas.height = cv.height;
     editorCtx.clearRect(0, 0, cv.width, cv.height);
@@ -1042,7 +1071,7 @@ function syncEditorUI() {
   toggle("format-crop-panel", has && m === "format-crop");
   toggle("editor-effects", has && m === "effects");
   toggle("editor-layers", has && m === "layers");
-  toggle("editor-demotivator", has && m === "demotivator");
+  toggle("editor-demotivator", has && m === "demotivator-preview");
   toggle("editor-watermark", has && m === "watermark");
   toggle("editor-crop", has && m === "crop");
   toggle("text-toolbar", has && m === "text");
@@ -1658,13 +1687,10 @@ $("btn-layer-insert").addEventListener("click", () => {
     const id = (op.textIds || [])[0];
     if (id != null) selectText(id, false);
   } else if (op.type === "demotivator") {
-    $("demo-title").value = op.title || "";
-    $("demo-caption").value = op.caption || "";
-    editor.mode = "demotivator";
-    syncEditorUI();
-    renderEditor();
+    openDemoDialog(op.title || "", op.caption || "", idx);
   } else if (op.type === "watermark") {
     editor.watermarkPreview = op.text || WM_KOTO;
+    editor.watermarkSize = op.size || 14;
     editor.mode = "watermark";
     syncWatermarkUI();
     syncEditorUI();
@@ -3956,25 +3982,73 @@ $("btn-menu-page").addEventListener("click", () => {
   $("menu-pages").classList.toggle("page2", editor.menuPage === 1);
 });
 
-$("btn-demotivator").addEventListener("click", () => {
-  editor.editingLayerIndex = null;
+function openDemoDialog(title, caption, editIndex) {
+  editor.demoTitle = title || "";
+  editor.demoCaption = caption || "";
+  editor.demoApplied = false;
+  editor.editingLayerIndex = editIndex != null ? editIndex : null;
+  $("demo-title").value = editor.demoTitle;
+  $("demo-caption").value = editor.demoCaption;
+  $("demo-dialog").classList.remove("hidden");
   editor.mode = "demotivator";
-  $("demo-title").value = "";
-  $("demo-caption").value = "";
+  syncEditorUI();
+}
+
+function applyDemo() {
+  if (editor.editingLayerIndex != null) {
+    const op = editor.layers[editor.editingLayerIndex];
+    if (op && op.type === "demotivator") {
+      op.title = editor.demoTitle;
+      op.caption = editor.demoCaption;
+    }
+  } else if (editor.demoTitle || editor.demoCaption) {
+    const ok = addLayer({ type: "demotivator", title: editor.demoTitle, caption: editor.demoCaption });
+    if (ok) editor.editingLayerIndex = editor.activeLayer;
+  }
+  editor.demoApplied = true;
+}
+
+$("btn-demotivator").addEventListener("click", () => {
+  openDemoDialog("", "", null);
+});
+
+$("btn-demo-cancel").addEventListener("click", () => {
+  $("demo-dialog").classList.add("hidden");
+  editor.mode = null;
+  editor.editingLayerIndex = null;
+  editor.demoApplied = false;
+  syncEditorUI();
+  renderEditor();
+});
+
+$("btn-demo-confirm").addEventListener("click", () => {
+  editor.demoTitle = $("demo-title").value.trim();
+  editor.demoCaption = $("demo-caption").value.trim();
+  $("demo-dialog").classList.add("hidden");
+  editor.demoApplied = false;
+  editor.mode = "demotivator-preview";
+  syncEditorUI();
+  renderEditor();
+});
+
+$("btn-demo-edit").addEventListener("click", () => {
+  $("demo-title").value = editor.demoTitle;
+  $("demo-caption").value = editor.demoCaption;
+  $("demo-dialog").classList.remove("hidden");
+  editor.mode = "demotivator";
   syncEditorUI();
 });
 
+$("btn-demo-apply").addEventListener("click", () => {
+  applyDemo();
+  renderEditor();
+});
+
 $("btn-demo-done").addEventListener("click", () => {
-  const title = $("demo-title").value.trim();
-  const caption = $("demo-caption").value.trim();
-  if (editor.editingLayerIndex != null) {
-    const op = editor.layers[editor.editingLayerIndex];
-    if (op && op.type === "demotivator") { op.title = title; op.caption = caption; }
-    editor.editingLayerIndex = null;
-  } else if (title || caption) {
-    addLayer({ type: "demotivator", title: title, caption: caption });
-  }
+  if (!editor.demoApplied) applyDemo();
   editor.mode = null;
+  editor.editingLayerIndex = null;
+  editor.demoApplied = false;
   syncEditorUI();
   renderEditor();
 });
@@ -3982,11 +4056,13 @@ $("btn-demo-done").addEventListener("click", () => {
 function syncWatermarkUI() {
   $("wm-koto").classList.toggle("active", editor.watermarkPreview === WM_KOTO);
   $("wm-llun").classList.toggle("active", editor.watermarkPreview === WM_LLUN);
+  $("wm-size").value = editor.watermarkSize;
 }
 
 $("btn-watermark").addEventListener("click", () => {
   editor.editingLayerIndex = null;
   editor.watermarkPreview = WM_KOTO;
+  editor.watermarkSize = 14;
   editor.mode = "watermark";
   syncWatermarkUI();
   syncEditorUI();
@@ -4012,13 +4088,21 @@ $("wm-cancel").addEventListener("click", () => {
   renderEditor();
 });
 
+$("wm-size").addEventListener("input", (e) => {
+  editor.watermarkSize = Number(e.target.value);
+  renderEditor();
+});
+
 $("wm-apply").addEventListener("click", () => {
   if (editor.editingLayerIndex != null) {
     const op = editor.layers[editor.editingLayerIndex];
-    if (op && op.type === "watermark") op.text = editor.watermarkPreview;
+    if (op && op.type === "watermark") {
+      op.text = editor.watermarkPreview;
+      op.size = editor.watermarkSize;
+    }
     editor.editingLayerIndex = null;
   } else {
-    addLayer({ type: "watermark", text: editor.watermarkPreview });
+    addLayer({ type: "watermark", text: editor.watermarkPreview, size: editor.watermarkSize });
   }
   editor.mode = null;
   syncEditorUI();
