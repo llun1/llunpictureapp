@@ -17,12 +17,21 @@ if (tg) {
 }
 
 function applyTgMode() {
-  const fs = !!(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.isFullscreen);
+  const app = window.Telegram && window.Telegram.WebApp;
+  if (!app) return;
+  const platform = (app.platform || "").toLowerCase();
+  const android = platform === "android";
+  const vh = app.viewportStableHeight || 0;
+  const screenH = (window.screen && window.screen.height) || 0;
+  const androidFs = android && vh > 0 && screenH > 0 && vh >= screenH - 60;
+  const fs = !!app.isFullscreen || androidFs;
+  document.body.classList.toggle("tg-android", android);
   document.body.classList.toggle("tg-fullscreen", fs);
   document.body.classList.toggle("tg-sheet", !fs);
 }
 if (tg) {
   applyTgMode();
+  setTimeout(applyTgMode, 250);
   try {
     if (tg.onEvent) {
       tg.onEvent("fullscreenChanged", applyTgMode);

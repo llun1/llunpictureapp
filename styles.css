@@ -1153,3 +1153,6 @@ body.tg-sheet .text-toolbar { padding-bottom: max(22px, env(safe-area-inset-bott
 
 .zoom-btn { margin-right: 4px; }
 #editor-canvas { transition: none; }
+
+body.tg-fullscreen.tg-android .tg-top-spacer { height: 58px; }
+body.tg-fullscreen.tg-android .topbar { margin-top: 58px; }
