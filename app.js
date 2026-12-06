@@ -753,14 +753,52 @@ function compressCtx(ctx, W, H, level) {
   const targetH = Math.max(144, Math.round(H - (H - 144) * t));
   if (targetH >= H) return;
   const targetW = Math.max(1, Math.round((W * targetH) / H));
-  const tmp = document.createElement("canvas");
-  tmp.width = targetW;
-  tmp.height = targetH;
-  tmp.getContext("2d").drawImage(ctx.canvas, 0, 0, targetW, targetH);
+
+  const small = document.createElement("canvas");
+  small.width = targetW;
+  small.height = targetH;
+  const sctx = small.getContext("2d");
+  sctx.drawImage(ctx.canvas, 0, 0, targetW, targetH);
+
+  // Замыливание: промежуточное уменьшение и растяжение
+  const blurW = Math.max(1, Math.round(targetW * (1 - 0.55 * t)));
+  const blurH = Math.max(1, Math.round(targetH * (1 - 0.55 * t)));
+  const blur = document.createElement("canvas");
+  blur.width = blurW;
+  blur.height = blurH;
+  blur.getContext("2d").drawImage(small, 0, 0, blurW, blurH);
+  sctx.clearRect(0, 0, targetW, targetH);
+  sctx.imageSmoothingEnabled = true;
+  sctx.drawImage(blur, 0, 0, targetW, targetH);
+
+  // JPEG-помехи: постеризация + блочный шум 8x8
+  const img = sctx.getImageData(0, 0, targetW, targetH);
+  const d = img.data;
+  const step = Math.max(3, Math.round(2 + t * 38));
+  const block = 8;
+  for (let y = 0; y < targetH; y++) {
+    for (let x = 0; x < targetW; x++) {
+      const i = (y * targetW + x) * 4;
+      const bx = (x / block) | 0;
+      const by = (y / block) | 0;
+      const n = (((bx * 37 + by * 91) % 13) - 6) * t * 3;
+      const q = (v) => Math.max(0, Math.min(255, Math.round((v + n) / step) * step));
+      d[i] = q(d[i]);
+      d[i + 1] = q(d[i + 1]);
+      d[i + 2] = q(d[i + 2]);
+    }
+  }
+  sctx.putImageData(img, 0, 0);
+
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.clearRect(0, 0, W, H);
-  ctx.drawImage(tmp, 0, 0, W, H);
+  ctx.drawImage(small, 0, 0, W, H);
+  if (t > 0.2) {
+    const ghost = copyCanvas(ctx.canvas);
+    ctx.globalAlpha = 0.1 * t;
+    ctx.drawImage(ghost, Math.max(1, Math.round(2 * t)), 0);
+  }
   ctx.restore();
 }
 
