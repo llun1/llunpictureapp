@@ -147,6 +147,7 @@ const editor = {
   demoCaption: "",
   demoApplied: false,
   pickerToken: 0,
+  blurStrength: 60,
 };
 
 let uid = 1;
@@ -172,12 +173,13 @@ function layerLabel(op) {
   if (op.type === "format") return "Формат";
   if (op.type === "demotivator") return "Демотиватор";
   if (op.type === "watermark") return "Вотермарка";
+  if (op.type === "blur") return "Размытие";
   return "Пустой слой";
 }
 
 function syncLayerLimitUI() {
   const full = editor.layers.length >= 8;
-  ["btn-editor-edit-text", "btn-editor-effects", "btn-editor-adjust", "btn-editor-format", "btn-editor-add-text", "btn-demotivator", "btn-watermark", "btn-layer-insert"].forEach((id) => {
+  ["btn-editor-edit-text", "btn-editor-effects", "btn-editor-adjust", "btn-editor-format", "btn-editor-add-text", "btn-demotivator", "btn-watermark", "btn-blur", "btn-layer-insert"].forEach((id) => {
     const el = $(id);
     if (!el) return;
     el.disabled = full;
@@ -409,6 +411,72 @@ function watermarkComposite(cv, op) {
   return c;
 }
 
+function backgroundBlurComposite(cv, strength) {
+  const t = Math.max(0, Math.min(1, strength / 100));
+  if (!t) return cv;
+  const W = cv.width, H = cv.height;
+
+  const blurred = copyCanvas(cv);
+  const bctx = blurred.getContext("2d");
+  const bs = Math.max(0.04, 0.16 - 0.11 * t);
+  const bw = Math.max(2, Math.round(W * bs));
+  const bh = Math.max(2, Math.round(H * bs));
+  const tmp = document.createElement("canvas");
+  tmp.width = bw; tmp.height = bh;
+  tmp.getContext("2d").drawImage(cv, 0, 0, bw, bh);
+  bctx.clearRect(0, 0, W, H);
+  bctx.imageSmoothingEnabled = true;
+  bctx.drawImage(tmp, 0, 0, W, H);
+
+  const mw = 64;
+  const mh = Math.max(1, Math.round(mw * H / W));
+  const small = document.createElement("canvas");
+  small.width = mw; small.height = mh;
+  const sctx = small.getContext("2d");
+  sctx.drawImage(cv, 0, 0, mw, mh);
+  const sd = sctx.getImageData(0, 0, mw, mh).data;
+  let ar = 0, ag = 0, ab = 0;
+  for (let i = 0; i < sd.length; i += 4) { ar += sd[i]; ag += sd[i + 1]; ab += sd[i + 2]; }
+  const count = sd.length / 4;
+  ar /= count; ag /= count; ab /= count;
+
+  const mask = document.createElement("canvas");
+  mask.width = mw; mask.height = mh;
+  const mctx = mask.getContext("2d");
+  const md = mctx.createImageData(mw, mh);
+  for (let y = 0; y < mh; y++) {
+    for (let x = 0; x < mw; x++) {
+      const i = (y * mw + x) * 4;
+      const dr = Math.abs(sd[i] - ar) / 255;
+      const dg = Math.abs(sd[i + 1] - ag) / 255;
+      const db = Math.abs(sd[i + 2] - ab) / 255;
+      const contrast = Math.min(1, (dr + dg + db) * 0.9);
+      const nx = (x / (mw - 1)) * 2 - 1;
+      const ny = (y / (mh - 1)) * 2 - 1;
+      const center = Math.max(0, 1 - Math.sqrt(nx * nx + ny * ny) * 0.85);
+      const sal = Math.min(1, contrast * 0.6 + center * 0.55);
+      md.data[i] = 255; md.data[i + 1] = 255; md.data[i + 2] = 255;
+      md.data[i + 3] = Math.round((1 - sal) * 255);
+    }
+  }
+  mctx.putImageData(md, 0, 0);
+
+  const maskFull = document.createElement("canvas");
+  maskFull.width = W; maskFull.height = H;
+  const mf = maskFull.getContext("2d");
+  mf.imageSmoothingEnabled = true;
+  mf.drawImage(mask, 0, 0, W, H);
+
+  const bg = copyCanvas(blurred);
+  const bgc = bg.getContext("2d");
+  bgc.globalCompositeOperation = "destination-in";
+  bgc.drawImage(maskFull, 0, 0);
+
+  const out = copyCanvas(cv);
+  out.getContext("2d").drawImage(bg, 0, 0);
+  return out;
+}
+
 function applyOpToCanvas(cv, op) {
   const ctx = cv.getContext("2d");
   if (op.type === "text") {
@@ -444,6 +512,9 @@ function applyOpToCanvas(cv, op) {
   }
   if (op.type === "watermark") {
     return watermarkComposite(cv, op);
+  }
+  if (op.type === "blur") {
+    return backgroundBlurComposite(cv, op.strength || 0);
   }
   if (op.type === "format") {
     for (let i = 0; i < op.ops.length; i++) cv = applyOpToCanvas(cv, op.ops[i]);
@@ -760,9 +831,9 @@ function compressCtx(ctx, W, H, level) {
   const sctx = small.getContext("2d");
   sctx.drawImage(ctx.canvas, 0, 0, targetW, targetH);
 
-  // Замыливание: промежуточное уменьшение и растяжение
-  const blurW = Math.max(1, Math.round(targetW * (1 - 0.55 * t)));
-  const blurH = Math.max(1, Math.round(targetH * (1 - 0.55 * t)));
+  // сильное замыливание
+  const blurW = Math.max(1, Math.round(targetW * (1 - 0.72 * t)));
+  const blurH = Math.max(1, Math.round(targetH * (1 - 0.72 * t)));
   const blur = document.createElement("canvas");
   blur.width = blurW;
   blur.height = blurH;
@@ -771,21 +842,30 @@ function compressCtx(ctx, W, H, level) {
   sctx.imageSmoothingEnabled = true;
   sctx.drawImage(blur, 0, 0, targetW, targetH);
 
-  // JPEG-помехи: постеризация + блочный шум 8x8
+  // блочное усреднение 8x8 + постеризация
   const img = sctx.getImageData(0, 0, targetW, targetH);
   const d = img.data;
-  const step = Math.max(3, Math.round(2 + t * 38));
   const block = 8;
-  for (let y = 0; y < targetH; y++) {
-    for (let x = 0; x < targetW; x++) {
-      const i = (y * targetW + x) * 4;
-      const bx = (x / block) | 0;
-      const by = (y / block) | 0;
-      const n = (((bx * 37 + by * 91) % 13) - 6) * t * 3;
-      const q = (v) => Math.max(0, Math.min(255, Math.round((v + n) / step) * step));
-      d[i] = q(d[i]);
-      d[i + 1] = q(d[i + 1]);
-      d[i + 2] = q(d[i + 2]);
+  const step = 4 + t * 76;
+  for (let by = 0; by < targetH; by += block) {
+    for (let bx = 0; bx < targetW; bx += block) {
+      let sr = 0, sg = 0, sb = 0, n = 0;
+      for (let y = by; y < Math.min(by + block, targetH); y++) {
+        for (let x = bx; x < Math.min(bx + block, targetW); x++) {
+          const i = (y * targetW + x) * 4;
+          sr += d[i]; sg += d[i + 1]; sb += d[i + 2]; n++;
+        }
+      }
+      const noise = ((((bx / block) * 37 + (by / block) * 91) % 15) - 7) * t * 4;
+      const qr = Math.max(0, Math.min(255, Math.round((sr / n + noise) / step) * step));
+      const qg = Math.max(0, Math.min(255, Math.round((sg / n + noise) / step) * step));
+      const qb = Math.max(0, Math.min(255, Math.round((sb / n + noise) / step) * step));
+      for (let y = by; y < Math.min(by + block, targetH); y++) {
+        for (let x = bx; x < Math.min(bx + block, targetW); x++) {
+          const i = (y * targetW + x) * 4;
+          d[i] = qr; d[i + 1] = qg; d[i + 2] = qb;
+        }
+      }
     }
   }
   sctx.putImageData(img, 0, 0);
@@ -794,10 +874,10 @@ function compressCtx(ctx, W, H, level) {
   ctx.imageSmoothingEnabled = true;
   ctx.clearRect(0, 0, W, H);
   ctx.drawImage(small, 0, 0, W, H);
-  if (t > 0.2) {
+  if (t > 0.15) {
     const ghost = copyCanvas(ctx.canvas);
-    ctx.globalAlpha = 0.1 * t;
-    ctx.drawImage(ghost, Math.max(1, Math.round(2 * t)), 0);
+    ctx.globalAlpha = 0.12 * t;
+    ctx.drawImage(ghost, Math.max(1, Math.round(3 * t)), 0);
   }
   ctx.restore();
 }
@@ -980,6 +1060,17 @@ function renderEditorCore() {
     return;
   }
 
+  if (editor.mode === "blur") {
+    const baseLimit = editor.editingLayerIndex != null ? editor.editingLayerIndex - 1 : previewLimit();
+    let cv = buildComposite(baseLimit);
+    cv = backgroundBlurComposite(cv, editor.blurStrength);
+    editorCanvas.width = cv.width;
+    editorCanvas.height = cv.height;
+    editorCtx.clearRect(0, 0, cv.width, cv.height);
+    editorCtx.drawImage(cv, 0, 0);
+    return;
+  }
+
   if (editor.mode === "watermark") {
     const baseLimit = editor.editingLayerIndex != null ? editor.editingLayerIndex - 1 : previewLimit();
     let cv = buildComposite(baseLimit);
@@ -1135,6 +1226,7 @@ function syncEditorUI() {
   toggle("editor-layers", has && m === "layers");
   toggle("editor-demotivator", has && m === "demotivator-preview");
   toggle("editor-watermark", has && m === "watermark");
+  toggle("editor-blur", has && m === "blur");
   toggle("editor-crop", has && m === "crop");
   toggle("text-toolbar", has && m === "text");
   toggle("editor-row-save", has && !m);
@@ -1751,6 +1843,11 @@ $("btn-layer-insert").addEventListener("click", () => {
     if (id != null) selectText(id, false);
   } else if (op.type === "demotivator") {
     openDemoDialog(op.title || "", op.caption || "", idx);
+  } else if (op.type === "blur") {
+    editor.blurStrength = op.strength || 60;
+    editor.mode = "blur";
+    syncEditorUI();
+    renderEditor();
   } else if (op.type === "watermark") {
     editor.watermarkPreview = op.text || WM_KOTO;
     editor.watermarkSize = op.size || 14;
@@ -4219,6 +4316,40 @@ $("wm-apply").addEventListener("click", () => {
     editor.editingLayerIndex = null;
   } else {
     addLayer({ type: "watermark", text: editor.watermarkPreview, size: editor.watermarkSize });
+  }
+  editor.mode = null;
+  syncEditorUI();
+  renderEditor();
+});
+
+$("btn-blur").addEventListener("click", () => {
+  editor.editingLayerIndex = null;
+  editor.blurStrength = 60;
+  editor.mode = "blur";
+  $("blur-strength").value = 60;
+  syncEditorUI();
+  renderEditor();
+});
+
+$("blur-strength").addEventListener("input", (e) => {
+  editor.blurStrength = Number(e.target.value);
+  renderEditor();
+});
+
+$("btn-blur-cancel").addEventListener("click", () => {
+  editor.mode = null;
+  editor.editingLayerIndex = null;
+  syncEditorUI();
+  renderEditor();
+});
+
+$("btn-blur-apply").addEventListener("click", () => {
+  if (editor.editingLayerIndex != null) {
+    const op = editor.layers[editor.editingLayerIndex];
+    if (op && op.type === "blur") op.strength = editor.blurStrength;
+    editor.editingLayerIndex = null;
+  } else {
+    addLayer({ type: "blur", strength: editor.blurStrength });
   }
   editor.mode = null;
   syncEditorUI();

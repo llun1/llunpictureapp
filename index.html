@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Oswald:wght@600&family=Roboto+Condensed:wght@700&family=Montserrat:wght@700&family=Comic+Neue:wght@700&family=Lobster&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=1.26" />
+  <link rel="stylesheet" href="styles.css?v=1.27" />
 </head>
 <body class="dark">
 
@@ -41,9 +41,17 @@
           привет это <span class="welcome-name">ллуньСЕРДЕЧКО</span>
           приложка чтобы шрифт импакт накладывать и еще приколы делать
         </p>
-        <div class="app-version">версия 1.26</div>
+        <div class="app-version">версия 1.27</div>
         <div class="orbit-wrap" id="orbit-wrap">
           <div class="orbit">
+            <span class="orbit-spoke" style="--a:0deg"></span>
+            <span class="orbit-spoke" style="--a:45deg"></span>
+            <span class="orbit-spoke" style="--a:90deg"></span>
+            <span class="orbit-spoke" style="--a:135deg"></span>
+            <span class="orbit-spoke" style="--a:180deg"></span>
+            <span class="orbit-spoke" style="--a:225deg"></span>
+            <span class="orbit-spoke" style="--a:270deg"></span>
+            <span class="orbit-spoke" style="--a:315deg"></span>
             <span class="orbit-heart" style="--a:0deg">♥</span>
             <span class="orbit-heart" style="--a:45deg">♥</span>
             <span class="orbit-heart" style="--a:90deg">♥</span>
@@ -88,6 +96,9 @@
               <button class="btn" id="btn-demotivator">Демотиватор</button>
               <button class="btn" id="btn-watermark">Вотермарка</button>
             </div>
+            <div class="row">
+              <button class="btn" id="btn-blur">Размытие</button>
+            </div>
           </div>
         </div>
       </div>
@@ -99,6 +110,17 @@
         </div>
         <div class="row">
           <button class="btn primary" id="btn-demo-done">Готово</button>
+        </div>
+      </div>
+
+      <div class="stack hidden" id="editor-blur">
+        <div class="slider-row">
+          <label>Сила</label>
+          <input type="range" id="blur-strength" min="0" max="100" step="1" value="60" />
+        </div>
+        <div class="row">
+          <button class="btn" id="btn-blur-cancel">Отмена</button>
+          <button class="btn primary" id="btn-blur-apply">Применить</button>
         </div>
       </div>
 
@@ -366,6 +388,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.26"></script>
+  <script src="app.js?v=1.27"></script>
 </body>
 </html>
