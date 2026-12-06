@@ -1094,3 +1094,9 @@ body.kb-open .kbd-shade { opacity: 1; }
   transform: rotate(var(--a));
   pointer-events: none;
 }
+
+@keyframes spokeFade {
+  0%, 72% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.orbit-spoke { animation: spokeFade 4s ease forwards; }
