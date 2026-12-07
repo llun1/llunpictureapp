@@ -4536,6 +4536,8 @@ $("cats-dialog").addEventListener("click", (e) => {
   if (e.target.id === "cats-dialog") closeCatsDialog();
 });
 
+let menuAnimToken = 0;
+
 function menuPageWidth() {
   const el = $("menu-pages");
   const parent = el && el.parentElement;
@@ -4567,31 +4569,21 @@ function setMenuPage(page, animate) {
   const width = menuPageWidth();
   const targetX = page ? -width : 0;
   const target = "translate3d(" + targetX + "px,0,0)";
-  if (!animate || !el.animate) {
-    if (el.getAnimations) el.getAnimations().forEach((a) => a.cancel());
+  if (!animate) {
     el.style.transition = "none";
     el.style.transform = target;
     return;
   }
   const currentX = menuCurrentX(el);
-  if (el.getAnimations) el.getAnimations().forEach((a) => a.cancel());
+  const token = ++menuAnimToken;
   el.style.transition = "none";
   el.style.transform = "translate3d(" + currentX + "px,0,0)";
-  try {
-    const anim = el.animate(
-      [
-        { transform: "translate3d(" + currentX + "px,0,0)" },
-        { transform: "translate3d(" + targetX + "px,0,0)" },
-      ],
-      { duration: 460, easing: "cubic-bezier(0.22, 1.6, 0.36, 1)", fill: "both" }
-    );
-    anim.onfinish = () => {
-      el.style.transform = target;
-      try { anim.cancel(); } catch (e) { /* ignore */ }
-    };
-  } catch (e) {
+  void el.offsetWidth;
+  requestAnimationFrame(() => {
+    if (token !== menuAnimToken) return;
+    el.style.transition = "transform 460ms cubic-bezier(0.22, 1.6, 0.36, 1)";
     el.style.transform = target;
-  }
+  });
 }
 
 function hapticTap() {
