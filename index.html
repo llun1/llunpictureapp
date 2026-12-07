@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Roboto+Condensed:wght@700&family=Comic+Neue:wght@700&family=Lobster&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=1.56" />
+  <link rel="stylesheet" href="styles.css?v=1.57" />
 </head>
 <body class="dark">
 
@@ -44,7 +44,7 @@
           привет это <span class="welcome-name">ллуньСЕРДЕЧКО's</span>
           приложка чтобы шрифт импакт накладывать и еще приколы делать
         </p>
-        <div class="app-version">версия 1.56</div>
+        <div class="app-version">версия 1.57</div>
         <div class="orbit-wrap" id="orbit-wrap">
           <div class="orbit">
             <span class="orbit-spoke" style="--a:0deg"></span>
@@ -431,10 +431,13 @@
   <div class="anime-dialog hidden" id="save-dialog">
     <div class="anime-card save-card">
       <div class="anime-title">сохрани картинку</div>
-      <img id="save-image" class="save-image" alt="" />
-      <div class="anime-status">нажми и удерживай изображение → «Сохранить»</div>
+      <a id="save-image-link" class="save-image-link" download="picture.png">
+        <img id="save-image" class="save-image" alt="" />
+      </a>
+      <div class="anime-status">нажми и удерживай картинку → «Сохранить изображение»</div>
       <div class="row">
         <button class="btn" id="save-download">Скачать</button>
+        <button class="btn" id="save-copy">Копировать</button>
         <button class="btn primary" id="save-close">Закрыть</button>
       </div>
     </div>
@@ -442,6 +445,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.56"></script>
+  <script src="app.js?v=1.57"></script>
 </body>
 </html>

@@ -28,9 +28,9 @@ function applyTgMode() {
   const screenCssH = screenH / dpr;
   const contentTop = (app.contentSafeAreaInset && app.contentSafeAreaInset.top) || 0;
   document.documentElement.style.setProperty("--tg-content-top", contentTop + "px");
-  const threshold = desktop ? 120 : 60;
-  const fullscreenLike = vh > 0 && screenH > 0 && (vh >= screenH - threshold || vh >= screenCssH - threshold);
-  const fs = !!app.isFullscreen || contentTop > 0 || fullscreenLike;
+  const screenRef = screenH > vh * 1.8 ? screenCssH : screenH;
+  const fullscreenLike = vh > 0 && screenRef > 0 && vh >= screenRef * 0.86;
+  const fs = !!app.isFullscreen || fullscreenLike;
   document.body.classList.toggle("tg-android", android);
   document.body.classList.toggle("tg-desktop", desktop);
   document.body.classList.toggle("tg-fullscreen", fs);
@@ -40,6 +40,7 @@ if (tg) {
   applyTgMode();
   setTimeout(applyTgMode, 250);
   setTimeout(applyTgMode, 1200);
+  window.addEventListener("resize", () => setTimeout(applyTgMode, 100));
   try {
     if (tg.onEvent) {
       tg.onEvent("fullscreenChanged", applyTgMode);
@@ -4977,7 +4978,21 @@ let saveFallbackData = null;
 function showSaveFallback(dataURL) {
   saveFallbackData = dataURL;
   $("save-image").src = dataURL;
+  const link = $("save-image-link");
+  if (link) { link.href = dataURL; link.download = "picture.png"; }
   $("save-dialog").classList.remove("hidden");
+}
+
+function downloadDataURL(dataURL, filename) {
+  try {
+    const a = document.createElement("a");
+    a.href = dataURL;
+    a.download = filename;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } catch (e) { /* ignore */ }
 }
 
 $("save-close").addEventListener("click", () => {
@@ -4985,7 +5000,13 @@ $("save-close").addEventListener("click", () => {
   saveFallbackData = null;
 });
 $("save-download").addEventListener("click", () => {
-  if (saveFallbackData) downloadBlob(saveFallbackData, "picture.png");
+  if (!saveFallbackData) return;
+  downloadDataURL(saveFallbackData, "picture.png");
+});
+$("save-copy").addEventListener("click", async () => {
+  if (!saveFallbackData) return;
+  const ok = await copyImage(saveFallbackData);
+  toast(ok ? "картинка скопирована" : "не удалось скопировать");
 });
 $("save-dialog").addEventListener("click", (e) => {
   if (e.target.id === "save-dialog") {
