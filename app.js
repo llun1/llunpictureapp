@@ -72,13 +72,11 @@ applyTheme();
 const FONT_STACK = '"Anton", "Impact", "Arial Black", "Arial", sans-serif';
 
 const FONTS = {
-  impact:     { label: "Impact",       weight: 400, css: '"Impact", "Anton", "Oswald", "Roboto Condensed", "Arial Narrow", "sans-serif-condensed", "Arial Black", sans-serif', load: '400 100px "Impact"' },
+  impact:     { label: "Impact",       weight: 400, css: '"Impact", "Anton", "Roboto Condensed", "Arial Narrow", "sans-serif-condensed", "Arial Black", sans-serif', load: '400 100px "Impact"' },
   arial:      { label: "Arial",        weight: 700, css: '"Arial Black", "Arial", "Helvetica", sans-serif', load: null },
   comic:      { label: "Comic",        weight: 700, css: '"Comic Neue", "Comic Sans MS", "Comic Sans", cursive', load: '700 100px "Comic Neue"' },
-  bebas:      { label: "Bebas",        weight: 400, css: '"Bebas Neue", "Anton", sans-serif', load: '400 100px "Bebas Neue"' },
-  oswald:     { label: "Oswald",       weight: 600, css: '"Oswald", "Anton", sans-serif', load: '600 100px "Oswald"' },
+  gnomoria:   { label: "Gnomoria",     weight: 400, css: '"Gnomoria", "Impact", "Anton", sans-serif', load: '400 100px "Gnomoria"' },
   roboto:     { label: "Roboto Cond",  weight: 700, css: '"Roboto Condensed", "Arial Narrow", sans-serif', load: '700 100px "Roboto Condensed"' },
-  montserrat: { label: "Montserrat",   weight: 700, css: '"Montserrat", "Anton", sans-serif', load: '700 100px "Montserrat"' },
   lobster:    { label: "Lobster",      weight: 400, css: '"Lobster", "Anton", cursive', load: '400 100px "Lobster"' },
 };
 
@@ -354,9 +352,11 @@ function rotateComposite(cv, deg) {
   c.width = swap ? cv.height : cv.width;
   c.height = swap ? cv.width : cv.height;
   const ctx = c.getContext("2d");
+  ctx.save();
   ctx.translate(c.width / 2, c.height / 2);
   ctx.rotate((deg * Math.PI) / 180);
   ctx.drawImage(cv, -cv.width / 2, -cv.height / 2);
+  ctx.restore();
   return c;
 }
 
@@ -365,9 +365,11 @@ function flipComposite(cv) {
   c.width = cv.width;
   c.height = cv.height;
   const ctx = c.getContext("2d");
+  ctx.save();
   ctx.translate(cv.width, 0);
   ctx.scale(-1, 1);
   ctx.drawImage(cv, 0, 0);
+  ctx.restore();
   return c;
 }
 
@@ -4546,20 +4548,31 @@ function setMenuPage(page, animate) {
   if (!el) return;
   const target = page ? "translateX(-50%)" : "translateX(0%)";
   if (!animate) {
+    if (el.getAnimations) el.getAnimations().forEach((a) => a.cancel());
     el.style.transition = "none";
     el.style.transform = target;
     return;
   }
+  const current = getComputedStyle(el).transform;
+  const from = current && current !== "none" ? current : (page ? "translateX(0%)" : "translateX(-50%)");
+  if (el.getAnimations) el.getAnimations().forEach((a) => a.cancel());
   el.style.transition = "none";
-  el.style.transform = page ? "translateX(0%)" : "translateX(-50%)";
-  void el.offsetWidth;
-  el.style.transition = "transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1)";
-  requestAnimationFrame(() => {
-    el.style.transform = target;
-  });
+  el.style.transform = target;
+  try {
+    if (!el.animate) return;
+    el.animate(
+      [{ transform: from }, { transform: target }],
+      { duration: 460, easing: "cubic-bezier(0.22, 1.6, 0.36, 1)", fill: "none" }
+    );
+  } catch (e) { /* ignore */ }
+}
+
+function hapticTap() {
+  try { if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred("light"); } catch (e) { /* ignore */ }
 }
 
 $("btn-menu-page").addEventListener("click", () => {
+  hapticTap();
   setMenuPage(editor.menuPage ? 0 : 1, true);
 });
 
