@@ -29,7 +29,7 @@ function applyTgMode() {
   const contentTop = (app.contentSafeAreaInset && app.contentSafeAreaInset.top) || 0;
   document.documentElement.style.setProperty("--tg-content-top", contentTop + "px");
   const screenRef = screenH > vh * 1.8 ? screenCssH : screenH;
-  const fullscreenLike = vh > 0 && screenRef > 0 && vh >= screenRef * 0.86;
+  const fullscreenLike = vh > 0 && screenRef > 0 && vh >= screenRef * 0.8;
   const fs = !!app.isFullscreen || fullscreenLike;
   document.body.classList.toggle("tg-android", android);
   document.body.classList.toggle("tg-desktop", desktop);
@@ -5015,6 +5015,22 @@ $("save-dialog").addEventListener("click", (e) => {
   }
 });
 
+const IMGUR_CLIENT_ID = "546c25a59c58ad7";
+
+async function uploadImageToImgur(dataURL) {
+  const blob = dataURLtoBlob(dataURL);
+  const form = new FormData();
+  form.append("image", blob, "picture.png");
+  const res = await fetch("https://api.imgur.com/3/image", {
+    method: "POST",
+    headers: { Authorization: "Client-ID " + IMGUR_CLIENT_ID },
+    body: form,
+  });
+  const json = await res.json();
+  if (!json.success || !json.data || !json.data.link) throw new Error("upload failed");
+  return json.data.link;
+}
+
 async function saveAction(dataURL, filename) {
   if (isIOS) {
     let file;
@@ -5030,6 +5046,21 @@ async function saveAction(dataURL, filename) {
     try { file = dataURLtoFile(dataURL, filename); } catch (e) { /* ignore */ }
     const r = await tryShareFile(file);
     if (r === "ok" || r === "cancelled") return;
+
+    toast("готовлю файл…");
+    try {
+      const link = await uploadImageToImgur(dataURL);
+      if (tg && typeof tg.downloadFile === "function") {
+        const result = tg.downloadFile({ url: link, file_name: filename });
+        if (result && typeof result.then === "function") await result;
+        toast("скачивание началось");
+        return;
+      }
+      if (tg && typeof tg.openLink === "function") {
+        tg.openLink(link);
+        return;
+      }
+    } catch (e) { /* fallback */ }
     showSaveFallback(dataURL);
     return;
   }
