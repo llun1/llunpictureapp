@@ -1200,3 +1200,13 @@ body.tg-fullscreen.tg-android .topbar { margin-top: 58px; }
 
 body.tg-fullscreen.tg-desktop .tg-top-spacer { height: 44px; }
 body.tg-fullscreen.tg-desktop .topbar { margin-top: 44px; }
+
+.orbit-heart-img { width: 18px; height: 18px; display: block; pointer-events: none; }
+.heart-pic { width: 1em; height: 1em; display: block; pointer-events: none; }
+#expand-color {
+  width: 42px; height: 28px; flex: 0 0 42px; min-width: 42px; max-width: 42px;
+  border: 2px solid #000; border-radius: 0; box-sizing: border-box;
+  -webkit-appearance: none; appearance: none;
+}
+#expand-color::-webkit-color-swatch-wrapper { padding: 0; }
+#expand-color::-webkit-color-swatch { border: none; border-radius: 0; }

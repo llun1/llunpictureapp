@@ -617,9 +617,19 @@ function buildComposite(limit, capOverride, skipHeavy, onlyFormat) {
   let ctx = cv.getContext("2d");
   ctx.drawImage(editor.image, 0, 0, iw, ih);
 
-  const end = limit == null ? editor.layers.length - 1 : limit;
-  for (let i = 0; i <= end && i < editor.layers.length; i++) {
-    const op = editor.layers[i];
+  let layers = editor.layers;
+  let pendingInserted = false;
+  if (editor.pendingFormat.length && editor.mode === "format") {
+    const insert = editor.formatEditIndex != null
+      ? editor.formatEditIndex
+      : (editor.activeLayer === -2 ? 0 : editor.activeLayer >= 0 ? editor.activeLayer + 1 : editor.layers.length);
+    layers = editor.layers.slice();
+    layers.splice(insert, 0, { type: "format", ops: editor.pendingFormat.slice() });
+    pendingInserted = true;
+  }
+  const end = pendingInserted ? layers.length - 1 : (limit == null ? editor.layers.length - 1 : limit);
+  for (let i = 0; i <= end && i < layers.length; i++) {
+    const op = layers[i];
     if (onlyFormat && ["text", "adjust", "effects", "empty", "watermark", "blur"].indexOf(op.type) !== -1) continue;
     if (skipHeavy && (op.type === "adjust" || op.type === "effects" || op.type === "blur")) continue;
     cv = applyOpToCanvas(cv, op);
@@ -632,8 +642,10 @@ function buildComposite(limit, capOverride, skipHeavy, onlyFormat) {
   if (!onlyFormat && editor.mode === "effects" && hasPendingEffects()) {
     applyEffectsTo(ctx, cv.width, cv.height, editor.effects);
   }
-  for (let i = 0; i < editor.pendingFormat.length; i++) {
-    cv = applyOpToCanvas(cv, editor.pendingFormat[i]);
+  if (!pendingInserted) {
+    for (let i = 0; i < editor.pendingFormat.length; i++) {
+      cv = applyOpToCanvas(cv, editor.pendingFormat[i]);
+    }
   }
   return cv;
 }
@@ -1183,6 +1195,7 @@ function trimTextEnd(t) {
 }
 
 function drawTextSelection(W, H) {
+  if (editor.mode === "format" && editor.pendingFormat.length) return;
   if (editor.selectedId == null) return;
   const sel = editor.texts.find((t) => t.id === editor.selectedId);
   if (!sel) return;
@@ -4975,6 +4988,14 @@ async function saveAction(dataURL, filename) {
   downloadBlob(dataURL, filename);
 }
 
+function makeHeartImage() {
+  const img = document.createElement("img");
+  img.src = "img/heart.png?v=1.45";
+  img.className = "heart-pic";
+  img.alt = "";
+  return img;
+}
+
 function celebrateHearts() {
   const wrap = document.createElement("div");
   wrap.className = "celebrate-hearts";
@@ -4982,7 +5003,7 @@ function celebrateHearts() {
   for (let i = 0; i < 26; i++) {
     const h = document.createElement("span");
     h.className = "celebrate-heart";
-    h.textContent = "♥";
+    h.appendChild(makeHeartImage());
     h.style.left = (Math.random() * 100) + "%";
     h.style.fontSize = (14 + Math.random() * 22) + "px";
     h.style.animationDelay = (Math.random() * 0.5) + "s";
@@ -5026,7 +5047,7 @@ function openHearts() {
   for (let i = 0; i < 22; i++) {
     const h = document.createElement("span");
     h.className = "open-heart";
-    h.textContent = "♥";
+    h.appendChild(makeHeartImage());
     h.style.left = cx + "px";
     h.style.top = cy + "px";
     h.style.fontSize = (14 + Math.random() * 20) + "px";
@@ -5183,17 +5204,6 @@ async function init() {
   $("editor-size").max = String(SIZE_STEPS.length - 1);
   buildTicks($("size-ticks"), SIZE_STEPS.length);
   buildTicks($("stroke-ticks"), STROKE_STEPS.length);
-  const choose = $("btn-choose-center");
-  if (choose) {
-    choose.addEventListener("click", () => {
-      const wrap = $("orbit-wrap");
-      if (!wrap) return;
-      wrap.classList.add("fade");
-      setTimeout(() => {
-        if (!editor.image) wrap.classList.remove("fade");
-      }, 1600);
-    });
-  }
   setSaveLabel();
   syncEditorUI();
   randomizeTopbar();
