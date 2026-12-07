@@ -68,7 +68,7 @@ applyTheme();
 const FONT_STACK = '"Anton", "Impact", "Arial Black", "Arial", sans-serif';
 
 const FONTS = {
-  impact:     { label: "Impact",       weight: 600, css: '"Anton", "Oswald", "Roboto Condensed", "Impact", "Arial Narrow", "sans-serif-condensed", "Arial Black", sans-serif', load: '400 100px "Anton"' },
+  impact:     { label: "Impact",       weight: 400, css: '"Impact", "Anton", "Oswald", "Roboto Condensed", "Arial Narrow", "sans-serif-condensed", "Arial Black", sans-serif', load: '400 100px "Impact"' },
   arial:      { label: "Arial",        weight: 700, css: '"Arial Black", "Arial", "Helvetica", sans-serif', load: null },
   comic:      { label: "Comic",        weight: 700, css: '"Comic Neue", "Comic Sans MS", "Comic Sans", cursive', load: '700 100px "Comic Neue"' },
   bebas:      { label: "Bebas",        weight: 400, css: '"Bebas Neue", "Anton", sans-serif', load: '400 100px "Bebas Neue"' },
