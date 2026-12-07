@@ -251,7 +251,7 @@ function addLayer(op) {
   let at = editor.layers.length;
   if (editor.activeLayer === -2) at = 0;
   else if (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length) {
-    at = op.type === "format" ? editor.activeLayer : editor.activeLayer + 1;
+    at = editor.activeLayer + 1;
   }
   editor.layers.splice(at, 0, op);
   editor.activeLayer = at;
@@ -626,7 +626,7 @@ function buildComposite(limit, capOverride, skipHeavy, onlyFormat) {
   if (editor.pendingFormat.length && editor.mode === "format") {
     const insert = editor.formatEditIndex != null
       ? editor.formatEditIndex
-      : (editor.activeLayer === -2 ? 0 : editor.activeLayer >= 0 ? editor.activeLayer : editor.layers.length);
+      : (editor.activeLayer === -2 ? 0 : editor.activeLayer >= 0 ? editor.activeLayer + 1 : editor.layers.length);
     layers = editor.layers.slice();
     layers.splice(insert, 0, { type: "format", ops: editor.pendingFormat.slice() });
     pendingInserted = true;
@@ -4536,6 +4536,24 @@ $("cats-dialog").addEventListener("click", (e) => {
   if (e.target.id === "cats-dialog") closeCatsDialog();
 });
 
+function menuPageWidth() {
+  const el = $("menu-pages");
+  const parent = el && el.parentElement;
+  if (parent && parent.clientWidth) return parent.clientWidth;
+  return Math.round((el ? el.clientWidth : 0) / 2) || window.innerWidth || 320;
+}
+
+function menuCurrentX(el) {
+  const st = getComputedStyle(el).transform;
+  if (!st || st === "none") return 0;
+  try {
+    return new DOMMatrixReadOnly(st).m41;
+  } catch (e) {
+    const m = st.match(/matrix\(([^)]+)\)/);
+    return m ? parseFloat(m[1].split(",")[4]) || 0 : 0;
+  }
+}
+
 function setMenuPage(page, animate) {
   editor.menuPage = page;
   const el = $("menu-pages");
@@ -4546,25 +4564,34 @@ function setMenuPage(page, animate) {
   if (left) left.classList.toggle("hidden", !page);
   if (right) right.classList.toggle("hidden", !!page);
   if (!el) return;
-  const target = page ? "translateX(-50%)" : "translateX(0%)";
-  if (!animate) {
+  const width = menuPageWidth();
+  const targetX = page ? -width : 0;
+  const target = "translate3d(" + targetX + "px,0,0)";
+  if (!animate || !el.animate) {
     if (el.getAnimations) el.getAnimations().forEach((a) => a.cancel());
     el.style.transition = "none";
     el.style.transform = target;
     return;
   }
-  const current = getComputedStyle(el).transform;
-  const from = current && current !== "none" ? current : (page ? "translateX(0%)" : "translateX(-50%)");
+  const currentX = menuCurrentX(el);
   if (el.getAnimations) el.getAnimations().forEach((a) => a.cancel());
   el.style.transition = "none";
-  el.style.transform = target;
+  el.style.transform = "translate3d(" + currentX + "px,0,0)";
   try {
-    if (!el.animate) return;
-    el.animate(
-      [{ transform: from }, { transform: target }],
-      { duration: 460, easing: "cubic-bezier(0.22, 1.6, 0.36, 1)", fill: "none" }
+    const anim = el.animate(
+      [
+        { transform: "translate3d(" + currentX + "px,0,0)" },
+        { transform: "translate3d(" + targetX + "px,0,0)" },
+      ],
+      { duration: 460, easing: "cubic-bezier(0.22, 1.6, 0.36, 1)", fill: "both" }
     );
-  } catch (e) { /* ignore */ }
+    anim.onfinish = () => {
+      el.style.transform = target;
+      try { anim.cancel(); } catch (e) { /* ignore */ }
+    };
+  } catch (e) {
+    el.style.transform = target;
+  }
 }
 
 function hapticTap() {
