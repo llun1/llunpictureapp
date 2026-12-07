@@ -764,9 +764,6 @@ function marqueeTick(now) {
     }
   }
   requestAnimationFrame(marqueeTick);
-  setTimeout(positionOrbit, 50);
-  setTimeout(() => setMenuPage(editor.menuPage || 0, false), 60);
-  window.addEventListener("resize", () => { setTimeout(positionOrbit, 0); setMenuPage(editor.menuPage || 0, false); });
 }
 
 function randomizeTopbar() {
@@ -5223,6 +5220,9 @@ async function init() {
   startMarquee($("decor-track"));
   startMarquee($("decor-track-bottom"));
   requestAnimationFrame(marqueeTick);
+  setTimeout(() => setMenuPage(editor.menuPage || 0, false), 60);
+  setTimeout(positionOrbit, 50);
+  window.addEventListener("resize", () => setTimeout(positionOrbit, 0));
 }
 
 init();
