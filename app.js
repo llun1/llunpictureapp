@@ -82,7 +82,7 @@ const FONTS = {
   lobster:    { label: "Lobster",      weight: 400, css: '"Lobster", "Anton", cursive', load: '400 100px "Lobster"' },
 };
 
-const SIZE_STEPS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 23, 26, 30, 34, 38];
+const SIZE_STEPS = [2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5, 16, 18, 20, 23, 26, 30, 34, 38];
 const STROKE_STEPS = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20];
 
 const MAX_DIM = 1800;
@@ -188,6 +188,7 @@ const editor = {
   zoomScale: 1,
   zoomX: 0,
   zoomY: 0,
+  zoomHoldMoved: false,
   expandSide: "top",
   expandHeight: 10,
   expandColor: "#ffffff",
@@ -2637,6 +2638,18 @@ editorCanvas.addEventListener("pointerdown", (e) => {
 
   if (editor.mode === "blur") { handleBlurDown(e); return; }
   if (editor.mode === "crop" || editor.mode === "format-crop") { handleCropDown(e); return; }
+  if (editor.mode === "zoom") {
+    if (longPressTimer) clearTimeout(longPressTimer);
+    editor.zoomHoldMoved = false;
+    longPressTimer = setTimeout(() => {
+      longPressTimer = null;
+      if (!editor.zoomHoldMoved && !editor.dragging) {
+        editor.compareOriginal = true;
+        renderEditor();
+      }
+    }, 270);
+    return;
+  }
   // Выход из режимов — только кнопкой «Готово»; тап по фото не переключает режимы
   if (editor.mode !== null && editor.mode !== "text") return;
   if (!editor.image) return;
@@ -4985,8 +4998,8 @@ function hapticSeries(kind) {
     if (!tg || !tg.HapticFeedback) return;
     hapticTimers.forEach((t) => clearTimeout(t));
     hapticTimers = [];
-    const duration = kind === "save" ? 700 : 380;
-    const count = kind === "save" ? 26 : 16;
+    const duration = 380;
+    const count = 16;
     for (let i = 0; i < count; i++) {
       const p = i / (count - 1);
       const delay = Math.round(duration * p);
@@ -5093,6 +5106,7 @@ function clampZoomPan() {
 
 editorCanvas.addEventListener("pointerdown", (e) => {
   if (editor.mode !== "zoom") return;
+  editor.zoomHoldMoved = false;
   zoomPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   try { editorCanvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   if (zoomPointers.size === 1) {
@@ -5109,6 +5123,10 @@ editorCanvas.addEventListener("pointerdown", (e) => {
 
 editorCanvas.addEventListener("pointermove", (e) => {
   if (editor.mode !== "zoom" || !zoomPointers.has(e.pointerId)) return;
+  if (zoomStartPoint && Math.hypot(e.clientX - zoomStartPoint.x, e.clientY - zoomStartPoint.y) > 8) {
+    editor.zoomHoldMoved = true;
+    if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+  }
   zoomPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (zoomPointers.size >= 2 && zoomStartCenter) {
     const pts = Array.from(zoomPointers.values());
