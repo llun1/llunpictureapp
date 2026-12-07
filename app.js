@@ -252,7 +252,9 @@ function addLayer(op) {
   if (editor.layers.length >= 8) return false;
   let at = editor.layers.length;
   if (editor.activeLayer === -2) at = 0;
-  else if (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length) at = editor.activeLayer + 1;
+  else if (editor.activeLayer >= 0 && editor.activeLayer < editor.layers.length) {
+    at = op.type === "format" ? editor.activeLayer : editor.activeLayer + 1;
+  }
   editor.layers.splice(at, 0, op);
   editor.activeLayer = at;
   editor.sliderBase = null;
@@ -622,7 +624,7 @@ function buildComposite(limit, capOverride, skipHeavy, onlyFormat) {
   if (editor.pendingFormat.length && editor.mode === "format") {
     const insert = editor.formatEditIndex != null
       ? editor.formatEditIndex
-      : (editor.activeLayer === -2 ? 0 : editor.activeLayer >= 0 ? editor.activeLayer + 1 : editor.layers.length);
+      : (editor.activeLayer === -2 ? 0 : editor.activeLayer >= 0 ? editor.activeLayer : editor.layers.length);
     layers = editor.layers.slice();
     layers.splice(insert, 0, { type: "format", ops: editor.pendingFormat.slice() });
     pendingInserted = true;
@@ -4990,7 +4992,7 @@ async function saveAction(dataURL, filename) {
 
 function makeHeartImage() {
   const img = document.createElement("img");
-  img.src = "img/heart.png?v=1.45";
+  img.src = "img/heart.png?v=1.46";
   img.className = "heart-pic";
   img.alt = "";
   return img;
