@@ -76,6 +76,8 @@ const FONTS = {
   arial:      { label: "Arial",        weight: 700, css: '"Arial Black", "Arial", "Helvetica", sans-serif', load: null },
   comic:      { label: "Comic",        weight: 700, css: '"Comic Neue", "Comic Sans MS", "Comic Sans", cursive', load: '700 100px "Comic Neue"' },
   gnomoria:   { label: "Gnomoria",     weight: 400, css: '"Gnomoria", "Impact", "Anton", sans-serif', load: '400 100px "Gnomoria"' },
+  tahoma:     { label: "Tahoma",       weight: 400, css: '"AppUI", Tahoma, Verdana, sans-serif', load: '400 100px "AppUI"' },
+  cour:       { label: "Courier",      weight: 400, css: '"AppMono", "Courier New", Courier, monospace', load: '400 100px "AppMono"' },
   roboto:     { label: "Roboto Cond",  weight: 700, css: '"Roboto Condensed", "Arial Narrow", sans-serif', load: '700 100px "Roboto Condensed"' },
   lobster:    { label: "Lobster",      weight: 400, css: '"Lobster", "Anton", cursive', load: '400 100px "Lobster"' },
 };
@@ -1780,9 +1782,11 @@ $("editor-stroke-color").addEventListener("change", onStrokeColor);
 $("editor-font").addEventListener("change", async (e) => {
   const t = editor.texts.find((x) => x.id === editor.selectedId);
   if (!t) return;
-  t.font = e.target.value;
-  editor.lastFont = t.font;
-  const f = FONTS[t.font];
+  const chosen = FONTS[e.target.value] ? e.target.value : "impact";
+  e.target.value = chosen;
+  t.font = chosen;
+  editor.lastFont = chosen;
+  const f = FONTS[chosen];
   if (f && f.load) {
     try { await document.fonts.load(f.load); } catch (err) { /* ignore */ }
   }
@@ -4536,26 +4540,6 @@ $("cats-dialog").addEventListener("click", (e) => {
   if (e.target.id === "cats-dialog") closeCatsDialog();
 });
 
-let menuAnimToken = 0;
-
-function menuPageWidth() {
-  const el = $("menu-pages");
-  const parent = el && el.parentElement;
-  if (parent && parent.clientWidth) return parent.clientWidth;
-  return Math.round((el ? el.clientWidth : 0) / 2) || window.innerWidth || 320;
-}
-
-function menuCurrentX(el) {
-  const st = getComputedStyle(el).transform;
-  if (!st || st === "none") return 0;
-  try {
-    return new DOMMatrixReadOnly(st).m41;
-  } catch (e) {
-    const m = st.match(/matrix\(([^)]+)\)/);
-    return m ? parseFloat(m[1].split(",")[4]) || 0 : 0;
-  }
-}
-
 function setMenuPage(page, animate) {
   editor.menuPage = page;
   const el = $("menu-pages");
@@ -4566,24 +4550,15 @@ function setMenuPage(page, animate) {
   if (left) left.classList.toggle("hidden", !page);
   if (right) right.classList.toggle("hidden", !!page);
   if (!el) return;
-  const width = menuPageWidth();
-  const targetX = page ? -width : 0;
-  const target = "translate3d(" + targetX + "px,0,0)";
   if (!animate) {
     el.style.transition = "none";
-    el.style.transform = target;
-    return;
+    el.classList.toggle("page2", page === 1);
+    void el.offsetWidth;
+    el.style.transition = "";
+  } else {
+    el.style.transition = "";
+    el.classList.toggle("page2", page === 1);
   }
-  const currentX = menuCurrentX(el);
-  const token = ++menuAnimToken;
-  el.style.transition = "none";
-  el.style.transform = "translate3d(" + currentX + "px,0,0)";
-  void el.offsetWidth;
-  requestAnimationFrame(() => {
-    if (token !== menuAnimToken) return;
-    el.style.transition = "transform 460ms cubic-bezier(0.22, 1.6, 0.36, 1)";
-    el.style.transform = target;
-  });
 }
 
 function hapticTap() {

@@ -1,4 +1,32 @@
 @font-face {
+  font-family: "AppUI";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/Tahoma.ttf") format("truetype");
+}
+@font-face {
+  font-family: "AppUI";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("fonts/TahomaBd.ttf") format("truetype");
+}
+@font-face {
+  font-family: "AppMono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/cour.ttf") format("truetype");
+}
+@font-face {
+  font-family: "AppMono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("fonts/courbd.ttf") format("truetype");
+}
+@font-face {
   font-family: "Gnomoria";
   font-style: normal;
   font-weight: 400;
@@ -36,8 +64,8 @@ body.dark, body.light {
   --btn-hi: #ffffff;
   --btn-lo: #c46a9a;
   --link: #cc0066;
-  --ui-font: Tahoma, "MS Sans Serif", Verdana, Geneva, Arial, sans-serif;
-  --mono-font: "Courier New", Courier, monospace;
+  --ui-font: "AppUI", Tahoma, "MS Sans Serif", Verdana, Geneva, Arial, sans-serif;
+  --mono-font: "AppMono", "Courier New", Courier, monospace;
 }
 
 * {
@@ -639,7 +667,7 @@ body.kb-open .text-toolbar::after {
 
 /* ---------- Случайное каваий-украшение в чёрной полосе ---------- */
 .topbar-title {
-  font-family: "Courier New", Courier, "Times New Roman", monospace;
+  font-family: var(--mono-font);
   font-size: 13px;
   font-weight: normal;
   white-space: nowrap;
@@ -783,7 +811,7 @@ body.kb-open .text-toolbar::after {
   overflow: hidden;
   z-index: 5;
   color: #ff99d6;
-  font-family: "Courier New", Courier, monospace;
+  font-family: var(--mono-font);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -857,7 +885,7 @@ body.kb-open .kbd-shade { opacity: 1; }
 
 /* Версия на главной */
 .app-version {
-  font-family: "Courier New", Courier, monospace;
+  font-family: var(--mono-font);
   font-size: 11px;
   color: var(--accent);
   letter-spacing: 2px;
@@ -970,7 +998,7 @@ body.kb-open .kbd-shade { opacity: 1; }
 }
 .anime-title {
   text-align: center;
-  font-family: "Courier New", Courier, monospace;
+  font-family: var(--mono-font);
   font-weight: bold;
   color: #80004a;
 }
@@ -1030,7 +1058,7 @@ body.kb-open .kbd-shade { opacity: 1; }
   border: 2px solid;
   border-color: #ffd6ef #80004a #80004a #ffd6ef;
   color: #ffffff;
-  font-family: "Courier New", Courier, monospace;
+  font-family: var(--mono-font);
   font-size: 12px;
   font-weight: bold;
   letter-spacing: 1px;
@@ -1072,8 +1100,9 @@ body.kb-open .kbd-shade { opacity: 1; }
 .menu-pages {
   display: flex;
   width: 200%;
-  transition: none;
+  transition: transform 0.38s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
+.menu-pages.page2 { transform: translateX(-50%); }
 .menu-page {
   flex: 0 0 50%;
   display: flex;
@@ -1085,7 +1114,7 @@ body.kb-open .kbd-shade { opacity: 1; }
   background: #fff0f7 !important;
   border: 2px dashed var(--accent) !important;
   color: #80004a !important;
-  font-family: "Courier New", monospace;
+  font-family: var(--mono-font);
   font-weight: bold;
 }
 
@@ -1186,22 +1215,15 @@ body.tg-fullscreen.tg-android .topbar { margin-top: 58px; }
 
 .btn::after { content: ""; position: absolute; inset: 0; }
 
-.expand-color-row { align-items: center; }
-.expand-color-row label { font-size: 12px; font-weight: bold; }
-#expand-color { width: 42px; height: 28px; padding: 0; border: 2px solid #000; background: #fff; }
-
-body.tg-fullscreen.tg-desktop .tg-top-spacer { height: 44px; }
-body.tg-fullscreen.tg-desktop .topbar { margin-top: 44px; }
-
-.orbit-heart-img { width: 14px; height: 14px; display: block; pointer-events: none; }
-.heart-pic { width: 1em; height: 1em; display: block; pointer-events: none; }
-#expand-color {
-  width: 42px; height: 28px; flex: 0 0 42px; min-width: 42px; max-width: 42px;
-  border: 2px solid #000; border-radius: 0 !important; box-sizing: border-box;
-  overflow: hidden; padding: 0;
-  -webkit-appearance: none; appearance: none;
-}
-#expand-color::-webkit-color-swatch-wrapper { padding: 0; }
-#expand-color::-webkit-color-swatch { border: none; border-radius: 0; }
 
 .menu-pages { will-change: transform; }
+
+.font-row { display: flex; gap: 6px; align-items: stretch; }
+.font-select { flex: 0 0 108px; min-width: 0; padding: 4px 6px; font-size: 11px; }
+.font-controls { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.font-controls .slider-row { gap: 6px; }
+.font-controls .color-swatch { width: 26px; height: 26px; flex: 0 0 26px; }
+.font-controls input[type="range"] { height: 24px; }
+
+.app-version, .anime-title, .topbar-dims, .menu-flip { font-family: var(--ui-font); }
+.text-toolbar .font-select { width: 108px; flex: 0 0 108px; }
