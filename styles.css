@@ -1096,7 +1096,12 @@ body.kb-open .kbd-shade { opacity: 1; }
 
 
 
-#editor-main { overflow: visible; }
+#editor-main { overflow: hidden; }
+.menu-viewport {
+  width: calc(100% + 20px);
+  margin-left: -10px;
+  overflow: hidden;
+}
 .menu-pages {
   display: flex;
   width: 200%;
@@ -1109,6 +1114,8 @@ body.kb-open .kbd-shade { opacity: 1; }
 .menu-pages.anim-to1 { animation: menuTo1 0.42s cubic-bezier(0.16, 1.7, 0.3, 1) both; }
 .menu-page {
   flex: 0 0 50%;
+  min-width: 0;
+  padding: 0 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;

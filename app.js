@@ -5079,6 +5079,7 @@ function setSaveLabel() {
 
 $("btn-editor-save").addEventListener("click", async () => {
   if (!editor.image || editor.mode === "crop") return;
+  hapticTap();
   editor.texts.forEach(trimTextEnd);
   renderEditor();
   try {
