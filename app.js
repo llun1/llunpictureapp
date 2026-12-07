@@ -5000,7 +5000,7 @@ async function saveAction(dataURL, filename) {
 
 function makeHeartImage() {
   const img = document.createElement("img");
-  img.src = "img/heart.png?v=1.46";
+  img.src = "img/heart.png?v=1.54";
   img.className = "heart-pic";
   img.alt = "";
   return img;

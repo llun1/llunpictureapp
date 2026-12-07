@@ -614,7 +614,7 @@ body.kb-open .text-toolbar::after {
   top: 50%;
   color: var(--accent);
   font-size: 20px;
-  transform: translate(-50%, -50%) rotate(var(--a)) translate(132px);
+  transform: translate(-50%, -50%) rotate(var(--a)) translate(138px);
 }
 .welcome-buttons {
   position: relative;
@@ -1096,7 +1096,7 @@ body.kb-open .kbd-shade { opacity: 1; }
 
 
 
-#editor-main { overflow: hidden; }
+#editor-main { overflow: visible; }
 .menu-pages {
   display: flex;
   width: 200%;
@@ -1105,8 +1105,8 @@ body.kb-open .kbd-shade { opacity: 1; }
 .menu-pages.page2 { transform: translateX(-50%); }
 @keyframes menuTo2 { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @keyframes menuTo1 { from { transform: translateX(-50%); } to { transform: translateX(0); } }
-.menu-pages.anim-to2 { animation: menuTo2 0.55s cubic-bezier(0.22, 1.5, 0.36, 1) both; }
-.menu-pages.anim-to1 { animation: menuTo1 0.55s cubic-bezier(0.22, 1.5, 0.36, 1) both; }
+.menu-pages.anim-to2 { animation: menuTo2 0.42s cubic-bezier(0.16, 1.7, 0.3, 1) both; }
+.menu-pages.anim-to1 { animation: menuTo1 0.42s cubic-bezier(0.16, 1.7, 0.3, 1) both; }
 .menu-page {
   flex: 0 0 50%;
   display: flex;
@@ -1153,7 +1153,7 @@ body.kb-open .kbd-shade { opacity: 1; }
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 132px;
+  width: 138px;
   height: 0;
   border-top: 2px dashed rgba(255, 79, 163, 0.75);
   transform-origin: 0 0;
@@ -1225,5 +1225,5 @@ body.tg-fullscreen.tg-android .topbar { margin-top: 58px; }
 
 .app-version, .anime-title, .topbar-dims, .menu-flip { font-family: var(--ui-font); }
 
-.orbit-heart-img { width: 10px; height: 10px; display: block; pointer-events: none; }
+.orbit-heart-img { width: 12px; height: 12px; display: block; pointer-events: none; }
 .heart-pic { width: 0.72em; height: 0.72em; display: block; pointer-events: none; }
