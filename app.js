@@ -184,6 +184,10 @@ const editor = {
   zoomScale: 1,
   zoomX: 0,
   zoomY: 0,
+  expandSide: "top",
+  expandHeight: 10,
+  expandColor: "#ffffff",
+  expandBase: null,
 };
 
 let uid = 1;
@@ -210,12 +214,13 @@ function layerLabel(op) {
   if (op.type === "demotivator") return "Демотиватор";
   if (op.type === "watermark") return "Вотермарка";
   if (op.type === "blur") return "Размытие";
+  if (op.type === "expand") return "Расширить";
   return "Пустой слой";
 }
 
 function syncLayerLimitUI() {
   const full = editor.layers.length >= 8;
-  ["btn-editor-edit-text", "btn-editor-effects", "btn-editor-adjust", "btn-editor-format", "btn-editor-add-text", "btn-demotivator", "btn-watermark", "btn-blur", "btn-layer-insert"].forEach((id) => {
+  ["btn-editor-edit-text", "btn-editor-effects", "btn-editor-adjust", "btn-editor-format", "btn-editor-add-text", "btn-demotivator", "btn-watermark", "btn-blur", "btn-expand", "btn-layer-insert"].forEach((id) => {
     const el = $(id);
     if (!el) return;
     el.disabled = full;
@@ -533,6 +538,19 @@ function backgroundBlurComposite(cv, op) {
   return out;
 }
 
+function expandComposite(cv, op) {
+  const h = Math.max(0, Math.round(cv.height * (op.height || 0) / 100));
+  if (!h) return cv;
+  const c = document.createElement("canvas");
+  c.width = cv.width;
+  c.height = cv.height + h;
+  const x = c.getContext("2d");
+  x.fillStyle = op.color || "#ffffff";
+  x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(cv, 0, op.side === "top" ? h : 0);
+  return c;
+}
+
 function applyOpToCanvas(cv, op) {
   const ctx = cv.getContext("2d");
   if (op.type === "text") {
@@ -571,6 +589,9 @@ function applyOpToCanvas(cv, op) {
   }
   if (op.type === "blur") {
     return backgroundBlurComposite(cv, op);
+  }
+  if (op.type === "expand") {
+    return expandComposite(cv, op);
   }
   if (op.type === "format") {
     for (let i = 0; i < op.ops.length; i++) cv = applyOpToCanvas(cv, op.ops[i]);
@@ -1147,6 +1168,15 @@ function textPixelBounds(item, W, H) {
   return { left: minX / s, top: minY / s, right: (maxX + 1) / s, bottom: (maxY + 1) / s };
 }
 
+function trimTextEnd(t) {
+  if (!t) return;
+  const v = String(t.text || "").replace(/\s+$/, "");
+  if (v !== t.text) {
+    t.text = v;
+    if (editor.selectedId === t.id) $("editor-text-input").value = v;
+  }
+}
+
 function drawTextSelection(W, H) {
   if (editor.selectedId == null) return;
   const sel = editor.texts.find((t) => t.id === editor.selectedId);
@@ -1208,6 +1238,19 @@ function renderEditorCore() {
     const baseLimit = editor.editingLayerIndex != null ? editor.editingLayerIndex - 1 : previewLimit();
     let cv = buildComposite(baseLimit);
     cv = demotivatorComposite(cv, { title: editor.demoTitle, caption: editor.demoCaption });
+    editorCanvas.width = cv.width;
+    editorCanvas.height = cv.height;
+    editorCtx.clearRect(0, 0, cv.width, cv.height);
+    editorCtx.drawImage(cv, 0, 0);
+    return;
+  }
+
+  if (editor.mode === "expand") {
+    const cv = expandComposite(editor.expandBase || buildComposite(previewLimit()), {
+      side: editor.expandSide,
+      height: editor.expandHeight,
+      color: editor.expandColor,
+    });
     editorCanvas.width = cv.width;
     editorCanvas.height = cv.height;
     editorCtx.clearRect(0, 0, cv.width, cv.height);
@@ -1411,6 +1454,7 @@ function syncEditorUI() {
   toggle("editor-watermark", has && m === "watermark");
   toggle("editor-blur", has && m === "blur");
   toggle("editor-zoom", has && m === "zoom");
+  toggle("editor-expand", has && m === "expand");
   toggle("editor-crop", has && m === "crop");
   toggle("text-toolbar", has && m === "text");
   toggle("editor-row-save", has && !m);
@@ -1647,12 +1691,19 @@ $("btn-editor-type").addEventListener("click", () => {
 });
 
 $("btn-editor-add-text").addEventListener("click", () => {
+  trimTextEnd(editor.texts.find((x) => x.id === editor.selectedId));
   const t = createText(DEFAULT_TEXT);
   editor.texts.push(t);
   addTextToSession(t);
   editor.lastFontSize = t.fontSize;
   editor.lastFont = t.font;
   selectText(t.id, false);
+});
+
+$("editor-text-input").addEventListener("blur", () => {
+  const t = editor.texts.find((x) => x.id === editor.selectedId);
+  trimTextEnd(t);
+  renderEditor();
 });
 
 $("editor-text-input").addEventListener("input", (e) => {
@@ -1733,6 +1784,8 @@ $("editor-stroke").addEventListener("input", (e) => {
 });
 
 $("btn-editor-text-back").addEventListener("click", () => {
+  const current = editor.texts.find((x) => x.id === editor.selectedId);
+  trimTextEnd(current);
   editor.editingLayerIndex = null;
   editor.textSession = null;
   $("editor-text-input").blur();
@@ -1818,9 +1871,10 @@ function enterFormatCrop() {
   editor.mode = "format-crop";
   editorCanvas.width = base.width;
   editorCanvas.height = base.height;
+  editor.format = "original";
   editor.crop = {
-    rect: initialCropRect(base.width, base.height, null),
-    ratio: null,
+    rect: initialCropRect(base.width, base.height, base.width / base.height),
+    ratio: base.width / base.height,
     action: null,
     startRect: null,
     startPoint: null,
@@ -2038,6 +2092,15 @@ $("btn-layer-insert").addEventListener("click", () => {
     if (id != null) selectText(id, false);
   } else if (op.type === "demotivator") {
     openDemoDialog(op.title || "", op.caption || "", idx);
+  } else if (op.type === "expand") {
+    editor.expandSide = op.side || "top";
+    editor.expandHeight = op.height != null ? op.height : 10;
+    editor.expandColor = op.color || "#ffffff";
+    editor.expandBase = buildComposite(idx - 1);
+    editor.mode = "expand";
+    syncExpandUI();
+    syncEditorUI();
+    renderEditor();
   } else if (op.type === "blur") {
     editor.blurStrength = op.strength || 60;
     editor.blurRadius = op.radius != null ? op.radius : 35;
@@ -2555,6 +2618,19 @@ function lockVerticalSwipe(lock) {
 }
 
 editorCanvas.addEventListener("pointerdown", (e) => {
+  if (editor.mode === "expand") {
+    const cv = expandComposite(editor.expandBase || buildComposite(previewLimit()), {
+      side: editor.expandSide,
+      height: editor.expandHeight,
+      color: editor.expandColor,
+    });
+    editorCanvas.width = cv.width;
+    editorCanvas.height = cv.height;
+    editorCtx.clearRect(0, 0, cv.width, cv.height);
+    editorCtx.drawImage(cv, 0, 0);
+    return;
+  }
+
   if (editor.mode === "blur") { handleBlurDown(e); return; }
   if (editor.mode === "crop" || editor.mode === "format-crop") { handleCropDown(e); return; }
   // Выход из режимов — только кнопкой «Готово»; тап по фото не переключает режимы
@@ -2624,6 +2700,19 @@ editorCanvas.addEventListener("pointerdown", (e) => {
 });
 
 editorCanvas.addEventListener("pointermove", (e) => {
+  if (editor.mode === "expand") {
+    const cv = expandComposite(editor.expandBase || buildComposite(previewLimit()), {
+      side: editor.expandSide,
+      height: editor.expandHeight,
+      color: editor.expandColor,
+    });
+    editorCanvas.width = cv.width;
+    editorCanvas.height = cv.height;
+    editorCtx.clearRect(0, 0, cv.width, cv.height);
+    editorCtx.drawImage(cv, 0, 0);
+    return;
+  }
+
   if (editor.mode === "blur") { handleBlurMove(e); return; }
   if (editor.mode === "crop" || editor.mode === "format-crop") { handleCropMove(e); return; }
   if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
@@ -4679,7 +4768,94 @@ $("btn-blur-apply").addEventListener("click", () => {
   renderEditor();
 });
 
-// ---------- Сохранение ----------// ---------- Сохранение ----------
+function syncExpandUI() {
+  $("expand-top").classList.toggle("active", editor.expandSide === "top");
+  $("expand-bottom").classList.toggle("active", editor.expandSide === "bottom");
+  $("expand-color").value = editor.expandColor;
+  $("expand-height").value = editor.expandHeight;
+}
+
+function openExpandPanel(editIndex) {
+  editor.editingLayerIndex = editIndex != null ? editIndex : null;
+  if (editIndex == null) {
+    editor.expandSide = "top";
+    editor.expandHeight = 10;
+    editor.expandColor = "#ffffff";
+  }
+  const baseLimit = editIndex != null ? editIndex - 1 : previewLimit();
+  editor.expandBase = buildComposite(baseLimit);
+  editor.mode = "expand";
+  syncExpandUI();
+  syncEditorUI();
+  renderEditor();
+}
+
+
+function syncExpandUI() {
+  $("expand-top").classList.toggle("active", editor.expandSide === "top");
+  $("expand-bottom").classList.toggle("active", editor.expandSide === "bottom");
+  $("expand-color").value = editor.expandColor;
+  $("expand-height").value = editor.expandHeight;
+}
+
+function openExpandPanel(editIndex) {
+  editor.editingLayerIndex = editIndex != null ? editIndex : null;
+  if (editIndex == null) {
+    editor.expandSide = "top";
+    editor.expandHeight = 10;
+    editor.expandColor = "#ffffff";
+  }
+  const baseLimit = editIndex != null ? editIndex - 1 : previewLimit();
+  editor.expandBase = buildComposite(baseLimit);
+  editor.mode = "expand";
+  syncExpandUI();
+  syncEditorUI();
+  renderEditor();
+}
+
+$("btn-expand").addEventListener("click", () => openExpandPanel(null));
+
+$("expand-top").addEventListener("click", () => {
+  editor.expandSide = "top";
+  syncExpandUI();
+  renderEditor();
+});
+$("expand-bottom").addEventListener("click", () => {
+  editor.expandSide = "bottom";
+  syncExpandUI();
+  renderEditor();
+});
+$("expand-color").addEventListener("input", (e) => {
+  editor.expandColor = e.target.value;
+  renderEditor();
+});
+$("expand-height").addEventListener("input", (e) => {
+  editor.expandHeight = Number(e.target.value);
+  renderEditor();
+});
+$("btn-expand-cancel").addEventListener("click", () => {
+  editor.mode = null;
+  editor.editingLayerIndex = null;
+  editor.expandBase = null;
+  syncEditorUI();
+  renderEditor();
+});
+$("btn-expand-apply").addEventListener("click", () => {
+  const params = { type: "expand", side: editor.expandSide, height: editor.expandHeight, color: editor.expandColor };
+  if (editor.editingLayerIndex != null) {
+    const op = editor.layers[editor.editingLayerIndex];
+    if (op && op.type === "expand") Object.assign(op, params);
+    editor.editingLayerIndex = null;
+  } else if (editor.expandHeight > 0) {
+    addLayer(params);
+  }
+  editor.mode = null;
+  editor.expandBase = null;
+  syncEditorUI();
+  renderEditor();
+});
+
+// ---------- Сохранение ----------
 let toastTimer = null;
 function toast(msg) {
   const el = $("toast");
@@ -4844,6 +5020,8 @@ function setSaveLabel() {
 
 $("btn-editor-save").addEventListener("click", async () => {
   if (!editor.image || editor.mode === "crop") return;
+  editor.texts.forEach(trimTextEnd);
+  renderEditor();
   try {
     await saveAction(editorCanvas.toDataURL("image/png"), "picture.png");
     celebrateHearts();

@@ -249,6 +249,7 @@ body {
 .stack { display: flex; flex-direction: column; gap: 8px; }
 
 .btn {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1190,3 +1191,9 @@ body.tg-sheet .text-toolbar { padding-bottom: max(22px, env(safe-area-inset-bott
 
 body.tg-fullscreen.tg-android .tg-top-spacer { height: 58px; }
 body.tg-fullscreen.tg-android .topbar { margin-top: 58px; }
+
+.btn::after { content: ""; position: absolute; inset: 0; }
+
+.expand-color-row { align-items: center; }
+.expand-color-row label { font-size: 12px; font-weight: bold; }
+#expand-color { width: 42px; height: 28px; padding: 0; border: 2px solid #000; background: #fff; }
