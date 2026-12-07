@@ -4978,21 +4978,7 @@ let saveFallbackData = null;
 function showSaveFallback(dataURL) {
   saveFallbackData = dataURL;
   $("save-image").src = dataURL;
-  const link = $("save-image-link");
-  if (link) { link.href = dataURL; link.download = "picture.png"; }
   $("save-dialog").classList.remove("hidden");
-}
-
-function downloadDataURL(dataURL, filename) {
-  try {
-    const a = document.createElement("a");
-    a.href = dataURL;
-    a.download = filename;
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  } catch (e) { /* ignore */ }
 }
 
 function openSaveWindow(dataURL) {
@@ -5013,17 +4999,8 @@ $("save-close").addEventListener("click", () => {
   $("save-dialog").classList.add("hidden");
   saveFallbackData = null;
 });
-$("save-download").addEventListener("click", () => {
-  if (!saveFallbackData) return;
-  downloadDataURL(saveFallbackData, "picture.png");
-});
 $("save-open").addEventListener("click", () => {
   if (saveFallbackData) openSaveWindow(saveFallbackData);
-});
-$("save-copy").addEventListener("click", async () => {
-  if (!saveFallbackData) return;
-  const ok = await copyImage(saveFallbackData);
-  toast(ok ? "картинка скопирована" : "не удалось скопировать");
 });
 $("save-dialog").addEventListener("click", (e) => {
   if (e.target.id === "save-dialog") {
@@ -5031,22 +5008,6 @@ $("save-dialog").addEventListener("click", (e) => {
     saveFallbackData = null;
   }
 });
-
-const IMGUR_CLIENT_ID = "546c25a59c58ad7";
-
-async function uploadImageToImgur(dataURL) {
-  const blob = dataURLtoBlob(dataURL);
-  const form = new FormData();
-  form.append("image", blob, "picture.png");
-  const res = await fetch("https://api.imgur.com/3/image", {
-    method: "POST",
-    headers: { Authorization: "Client-ID " + IMGUR_CLIENT_ID },
-    body: form,
-  });
-  const json = await res.json();
-  if (!json.success || !json.data || !json.data.link) throw new Error("upload failed");
-  return json.data.link;
-}
 
 async function saveAction(dataURL, filename) {
   if (isIOS) {
@@ -5058,26 +5019,8 @@ async function saveAction(dataURL, filename) {
     return;
   }
 
-  if (isAndroid) {
-    let file = null;
-    try { file = dataURLtoFile(dataURL, filename); } catch (e) { /* ignore */ }
-    const r = await tryShareFile(file);
-    if (r === "ok" || r === "cancelled") return;
-
-    toast("готовлю файл…");
-    try {
-      const link = await uploadImageToImgur(dataURL);
-      if (tg && typeof tg.downloadFile === "function") {
-        const result = tg.downloadFile({ url: link, file_name: filename });
-        if (result && typeof result.then === "function") await result;
-        toast("скачивание началось");
-        return;
-      }
-      if (tg && typeof tg.openLink === "function") {
-        tg.openLink(link);
-        return;
-      }
-    } catch (e) { /* fallback */ }
+  const androidLike = isAndroid || !!(tg && tg.platform === "android");
+  if (androidLike) {
     showSaveFallback(dataURL);
     return;
   }
