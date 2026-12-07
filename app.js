@@ -24,9 +24,13 @@ function applyTgMode() {
   const desktop = ["tdesktop", "macos", "web", "win"].indexOf(platform) !== -1;
   const vh = app.viewportStableHeight || 0;
   const screenH = (window.screen && window.screen.height) || 0;
+  const dpr = window.devicePixelRatio || 1;
+  const screenCssH = screenH / dpr;
+  const contentTop = (app.contentSafeAreaInset && app.contentSafeAreaInset.top) || 0;
+  document.documentElement.style.setProperty("--tg-content-top", contentTop + "px");
   const threshold = desktop ? 120 : 60;
-  const fullscreenLike = vh > 0 && screenH > 0 && vh >= screenH - threshold;
-  const fs = !!app.isFullscreen || fullscreenLike;
+  const fullscreenLike = vh > 0 && screenH > 0 && (vh >= screenH - threshold || vh >= screenCssH - threshold);
+  const fs = !!app.isFullscreen || contentTop > 0 || fullscreenLike;
   document.body.classList.toggle("tg-android", android);
   document.body.classList.toggle("tg-desktop", desktop);
   document.body.classList.toggle("tg-fullscreen", fs);
@@ -40,6 +44,8 @@ if (tg) {
     if (tg.onEvent) {
       tg.onEvent("fullscreenChanged", applyTgMode);
       tg.onEvent("viewportChanged", applyTgMode);
+      tg.onEvent("safeAreaChanged", applyTgMode);
+      tg.onEvent("contentSafeAreaChanged", applyTgMode);
     }
   } catch (e) { /* ignore */ }
 }
@@ -4940,11 +4946,11 @@ function downloadBlob(dataURL, filename) {
 }
 
 async function tryShareFile(file) {
-  if (!navigator.canShare || !navigator.share) return "unsupported";
+  if (!navigator.share) return "unsupported";
   try {
-    if (!navigator.canShare({ files: [file] })) return "unsupported";
+    if (navigator.canShare && !navigator.canShare({ files: [file] })) return "unsupported";
   } catch (e) {
-    return "unsupported";
+    /* try share anyway */
   }
   try {
     await navigator.share({ files: [file] });
@@ -4966,6 +4972,28 @@ async function copyImage(dataURL) {
   }
 }
 
+let saveFallbackData = null;
+
+function showSaveFallback(dataURL) {
+  saveFallbackData = dataURL;
+  $("save-image").src = dataURL;
+  $("save-dialog").classList.remove("hidden");
+}
+
+$("save-close").addEventListener("click", () => {
+  $("save-dialog").classList.add("hidden");
+  saveFallbackData = null;
+});
+$("save-download").addEventListener("click", () => {
+  if (saveFallbackData) downloadBlob(saveFallbackData, "picture.png");
+});
+$("save-dialog").addEventListener("click", (e) => {
+  if (e.target.id === "save-dialog") {
+    $("save-dialog").classList.add("hidden");
+    saveFallbackData = null;
+  }
+});
+
 async function saveAction(dataURL, filename) {
   if (isIOS) {
     let file;
@@ -4977,20 +5005,11 @@ async function saveAction(dataURL, filename) {
   }
 
   if (isAndroid) {
-    try {
-      if (tg && typeof tg.downloadFile === "function") {
-        const url = URL.createObjectURL(dataURLtoBlob(dataURL));
-        const result = tg.downloadFile({ url: url, file_name: filename });
-        if (result && typeof result.then === "function") await result;
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-        return;
-      }
-    } catch (e) { /* fallback */ }
-    let file;
-    try { file = dataURLtoFile(dataURL, filename); } catch (e) { downloadBlob(dataURL, filename); return; }
+    let file = null;
+    try { file = dataURLtoFile(dataURL, filename); } catch (e) { /* ignore */ }
     const r = await tryShareFile(file);
     if (r === "ok" || r === "cancelled") return;
-    downloadBlob(dataURL, filename);
+    showSaveFallback(dataURL);
     return;
   }
 

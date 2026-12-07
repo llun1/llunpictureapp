@@ -1221,8 +1221,8 @@ body.tg-sheet .text-toolbar { padding-bottom: max(22px, env(safe-area-inset-bott
 .zoom-btn { margin-right: 4px; }
 #editor-canvas { transition: none; }
 
-body.tg-fullscreen.tg-android .tg-top-spacer { height: 58px; }
-body.tg-fullscreen.tg-android .topbar { margin-top: 58px; }
+body.tg-fullscreen.tg-android .tg-top-spacer { height: max(58px, var(--tg-content-top, 0px)); }
+body.tg-fullscreen.tg-android .topbar { margin-top: max(58px, var(--tg-content-top, 0px)); }
 
 .btn::after { content: ""; position: absolute; inset: 0; }
 
@@ -1234,3 +1234,6 @@ body.tg-fullscreen.tg-android .topbar { margin-top: 58px; }
 
 .orbit-heart-img { width: 12px; height: 12px; display: block; pointer-events: none; }
 .heart-pic { width: 0.72em; height: 0.72em; display: block; pointer-events: none; }
+
+.save-image { display: block; max-width: 100%; max-height: 42vh; margin: 0 auto; border: 2px solid #000; background: #fff; }
+.save-card { width: min(92vw, 420px); }
