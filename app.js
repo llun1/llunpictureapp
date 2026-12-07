@@ -4982,17 +4982,15 @@ function showSaveFallback(dataURL) {
 }
 
 function openSaveWindow(dataURL) {
+  let url = null;
+  try { url = URL.createObjectURL(dataURLtoBlob(dataURL)); } catch (e) { /* ignore */ }
+  if (!url) return;
+  setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 300000);
   try {
-    const url = URL.createObjectURL(dataURLtoBlob(dataURL));
-    const w = window.open("", "_blank");
-    if (w && w.document) {
-      w.document.write("<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><title>картинка</title><body style='margin:0;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh'><img src='" + url + "' style='max-width:100vw;max-height:85vh'><p style='color:#fff;font:14px sans-serif;text-align:center;padding:12px'>нажми и удерживай картинку → «Сохранить изображение»</p></body>");
-      w.document.close();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      return;
-    }
-  } catch (e) { /* fallback */ }
-  try { window.location.href = URL.createObjectURL(dataURLtoBlob(dataURL)); } catch (e) { /* ignore */ }
+    window.location.assign(url);
+  } catch (e) {
+    try { window.open(url, "_self"); } catch (err) { /* ignore */ }
+  }
 }
 
 $("save-close").addEventListener("click", () => {
