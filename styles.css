@@ -1197,3 +1197,6 @@ body.tg-fullscreen.tg-android .topbar { margin-top: 58px; }
 .expand-color-row { align-items: center; }
 .expand-color-row label { font-size: 12px; font-weight: bold; }
 #expand-color { width: 42px; height: 28px; padding: 0; border: 2px solid #000; background: #fff; }
+
+body.tg-fullscreen.tg-desktop .tg-top-spacer { height: 44px; }
+body.tg-fullscreen.tg-desktop .topbar { margin-top: 44px; }

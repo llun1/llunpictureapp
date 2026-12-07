@@ -21,17 +21,21 @@ function applyTgMode() {
   if (!app) return;
   const platform = (app.platform || "").toLowerCase();
   const android = platform === "android";
+  const desktop = ["tdesktop", "macos", "web", "win"].indexOf(platform) !== -1;
   const vh = app.viewportStableHeight || 0;
   const screenH = (window.screen && window.screen.height) || 0;
-  const androidFs = android && vh > 0 && screenH > 0 && vh >= screenH - 60;
-  const fs = !!app.isFullscreen || androidFs;
+  const threshold = desktop ? 120 : 60;
+  const fullscreenLike = vh > 0 && screenH > 0 && vh >= screenH - threshold;
+  const fs = !!app.isFullscreen || fullscreenLike;
   document.body.classList.toggle("tg-android", android);
+  document.body.classList.toggle("tg-desktop", desktop);
   document.body.classList.toggle("tg-fullscreen", fs);
   document.body.classList.toggle("tg-sheet", !fs);
 }
 if (tg) {
   applyTgMode();
   setTimeout(applyTgMode, 250);
+  setTimeout(applyTgMode, 1200);
   try {
     if (tg.onEvent) {
       tg.onEvent("fullscreenChanged", applyTgMode);
@@ -1585,7 +1589,7 @@ function loadImageIntoEditor(file, animeCat, natureCat, catCat) {
     editorCanvas.style.transform = "";
     updateAnimeRoll();
     openHearts();
-    hapticSeries();
+    hapticSeries("open");
   };
   img.onerror = () => { editor.imageLoading = false; URL.revokeObjectURL(url); updateAnimeRoll(); };
   img.src = url;
@@ -4193,6 +4197,8 @@ function resetToWelcome() {
   syncAdjustUI();
   syncFormatUI();
   syncEffectsUI();
+  const orbitWrap = $("orbit-wrap");
+  if (orbitWrap) orbitWrap.classList.remove("fade");
   syncEditorUI();
 }
 
@@ -4973,18 +4979,28 @@ function celebrateHearts() {
   setTimeout(() => wrap.remove(), 2800);
 }
 
-let hapticTimer = null;
-function hapticSeries() {
+let hapticTimers = [];
+function hapticSeries(kind) {
   try {
     if (!tg || !tg.HapticFeedback) return;
-    if (hapticTimer) clearTimeout(hapticTimer);
-    const delays = Array.from({ length: 24 }, (_, i) => i * 60);
-    delays.forEach((delay, i) => {
-      hapticTimer = setTimeout(() => {
-        try { tg.HapticFeedback.impactOccurred("light"); } catch (e) { /* ignore */ }
-        if (i === delays.length - 1) hapticTimer = null;
+    hapticTimers.forEach((t) => clearTimeout(t));
+    hapticTimers = [];
+    const duration = kind === "save" ? 2400 : 1100;
+    const count = kind === "save" ? 20 : 10;
+    for (let i = 0; i < count; i++) {
+      const p = i / (count - 1);
+      const delay = Math.round(duration * p);
+      const envelope = Math.sin(Math.PI * p);
+      const type = envelope > 0.75 ? "medium" : envelope > 0.3 ? "light" : "soft";
+      const timer = setTimeout(() => {
+        try {
+          tg.HapticFeedback.impactOccurred(type);
+        } catch (e) {
+          try { tg.HapticFeedback.impactOccurred("light"); } catch (err) { /* ignore */ }
+        }
       }, delay);
-    });
+      hapticTimers.push(timer);
+    }
   } catch (e) { /* ignore */ }
 }
 
@@ -5025,7 +5041,7 @@ $("btn-editor-save").addEventListener("click", async () => {
   try {
     await saveAction(editorCanvas.toDataURL("image/png"), "picture.png");
     celebrateHearts();
-    hapticSeries();
+    hapticSeries("save");
   } catch (e) {
     toast("не удалось сохранить, попробуй ещё");
   }
