@@ -68,7 +68,7 @@ applyTheme();
 const FONT_STACK = '"Anton", "Impact", "Arial Black", "Arial", sans-serif';
 
 const FONTS = {
-  impact:     { label: "Impact",       weight: 400, css: '"Anton", "Impact", "Arial Black", sans-serif', load: '400 100px "Anton"' },
+  impact:     { label: "Impact",       weight: 600, css: '"Anton", "Oswald", "Roboto Condensed", "Impact", "Arial Narrow", "sans-serif-condensed", "Arial Black", sans-serif', load: '400 100px "Anton"' },
   arial:      { label: "Arial",        weight: 700, css: '"Arial Black", "Arial", "Helvetica", sans-serif', load: null },
   comic:      { label: "Comic",        weight: 700, css: '"Comic Neue", "Comic Sans MS", "Comic Sans", cursive', load: '700 100px "Comic Neue"' },
   bebas:      { label: "Bebas",        weight: 400, css: '"Bebas Neue", "Anton", sans-serif', load: '400 100px "Bebas Neue"' },
@@ -4750,7 +4750,8 @@ async function copyImage(dataURL) {
 
 async function saveAction(dataURL, filename) {
   if (isIOS) {
-    const file = dataURLtoFile(dataURL, filename);
+    let file;
+    try { file = dataURLtoFile(dataURL, filename); } catch (e) { downloadBlob(dataURL, filename); return; }
     const r = await tryShareFile(file);
     if (r === "ok" || r === "cancelled") return;
     downloadBlob(dataURL, filename);
@@ -4758,9 +4759,20 @@ async function saveAction(dataURL, filename) {
   }
 
   if (isAndroid) {
-    if (downloadBlob(dataURL, filename)) return;
-    const file = dataURLtoFile(dataURL, filename);
-    await tryShareFile(file);
+    try {
+      if (tg && typeof tg.downloadFile === "function") {
+        const url = URL.createObjectURL(dataURLtoBlob(dataURL));
+        const result = tg.downloadFile({ url: url, file_name: filename });
+        if (result && typeof result.then === "function") await result;
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        return;
+      }
+    } catch (e) { /* fallback */ }
+    let file;
+    try { file = dataURLtoFile(dataURL, filename); } catch (e) { downloadBlob(dataURL, filename); return; }
+    const r = await tryShareFile(file);
+    if (r === "ok" || r === "cancelled") return;
+    downloadBlob(dataURL, filename);
     return;
   }
 
@@ -4832,9 +4844,13 @@ function setSaveLabel() {
 
 $("btn-editor-save").addEventListener("click", async () => {
   if (!editor.image || editor.mode === "crop") return;
-  await saveAction(editorCanvas.toDataURL("image/png"), "picture.png");
-  celebrateHearts();
-  hapticSeries();
+  try {
+    await saveAction(editorCanvas.toDataURL("image/png"), "picture.png");
+    celebrateHearts();
+    hapticSeries();
+  } catch (e) {
+    toast("не удалось сохранить, попробуй ещё");
+  }
 });
 
 function applyZoomTransform() {
@@ -4944,12 +4960,14 @@ editorCanvas.addEventListener("wheel", (e) => {
 
 // ---------- Инициализация ----------
 async function init() {
-  try {
-    if (document.fonts && document.fonts.load) {
-      await document.fonts.load('400 100px "Anton"');
-      await document.fonts.ready;
-    }
-  } catch (e) { /* ignore */ }
+  if (document.fonts && document.fonts.load) {
+    Promise.race([
+      Promise.all(Object.values(FONTS).filter((f) => f.load).map((f) => document.fonts.load(f.load).catch(() => null))),
+      new Promise((resolve) => setTimeout(resolve, 2500)),
+    ]).then(() => Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, 500))]))
+      .then(() => { if (editor.image) renderEditor(); })
+      .catch(() => {});
+  }
 
   $("editor-size").max = String(SIZE_STEPS.length - 1);
   buildTicks($("size-ticks"), SIZE_STEPS.length);
