@@ -4985,13 +4985,12 @@ function hapticSeries(kind) {
     if (!tg || !tg.HapticFeedback) return;
     hapticTimers.forEach((t) => clearTimeout(t));
     hapticTimers = [];
-    const duration = kind === "save" ? 2400 : 1100;
-    const count = kind === "save" ? 20 : 10;
+    const duration = kind === "save" ? 700 : 380;
+    const count = kind === "save" ? 26 : 16;
     for (let i = 0; i < count; i++) {
       const p = i / (count - 1);
       const delay = Math.round(duration * p);
-      const envelope = Math.sin(Math.PI * p);
-      const type = envelope > 0.75 ? "medium" : envelope > 0.3 ? "light" : "soft";
+      const type = i % 4 === 0 ? "light" : "soft";
       const timer = setTimeout(() => {
         try {
           tg.HapticFeedback.impactOccurred(type);
