@@ -87,8 +87,9 @@
     if (!wrap) return;
     wrap.innerHTML = "";
     const rows = [
-      { id: "copy-small", name: "Маленький PNG", sub: "320×240, несколько КБ", blob: smallBlob },
-      { id: "copy-large", name: "Большой PNG", sub: "1280×960, как из редактора", blob: largeBlob },
+      { id: "copy-small", name: "Маленький PNG", sub: "320×240, Blob", blob: smallBlob },
+      { id: "copy-large", name: "Большой PNG", sub: "1280×960, Blob", blob: largeBlob },
+      { id: "copy-file", name: "File image.png", sub: "маленький PNG как File", blob: smallBlob, asFile: true },
       { id: "paste", name: "Вставка из буфера", sub: "ручная проверка", blob: null },
     ];
     rows.forEach((row) => {
@@ -107,25 +108,31 @@
     });
     wrap.querySelectorAll("button[data-copy]").forEach((b) => {
       b.addEventListener("click", () => {
-        if (b.dataset.copy === "copy-small" && smallBlob) copyBlob("copy-small", "small", smallBlob);
-        if (b.dataset.copy === "copy-large" && largeBlob) copyBlob("copy-large", "large", largeBlob);
+        if (b.dataset.copy === "copy-small" && smallBlob) copyBlob("copy-small", "small", smallBlob, false);
+        if (b.dataset.copy === "copy-large" && largeBlob) copyBlob("copy-large", "large", largeBlob, false);
+        if (b.dataset.copy === "copy-file" && smallBlob) copyBlob("copy-file", "file", smallBlob, true);
       });
     });
   }
 
-  async function copyBlob(id, label, blob) {
+  async function copyBlob(id, label, blob, asFile) {
+    const title = label === "small" ? "Маленький PNG" : label === "large" ? "Большой PNG" : "File image.png";
     if (!navigator.clipboard || !navigator.clipboard.write || !window.ClipboardItem) {
-      store(id, label === "small" ? "Маленький PNG" : "Большой PNG", "unsupported", "ClipboardItem/write отсутствует", null, 0, { bytes: blob.size });
+      store(id, title, "unsupported", "ClipboardItem/write отсутствует", null, 0, { bytes: blob.size });
       return;
     }
     const t0 = performance.now();
+    let value = blob;
+    if (asFile) {
+      try { value = new File([blob], "image.png", { type: "image/png" }); } catch (e) { value = blob; }
+    }
     try {
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": value })]);
       lastCopied = label;
-      store(id, label === "small" ? "Маленький PNG" : "Большой PNG", "success", "image/png записан в буфер", null, Math.round((performance.now() - t0) * 10) / 10, { bytes: blob.size });
+      store(id, title, "success", (asFile ? "File image.png" : "Blob") + " записан в буфер", null, Math.round((performance.now() - t0) * 10) / 10, { bytes: blob.size });
       $("hint").textContent = "Скопировано (" + label + "). Теперь вставь в поле ниже.";
     } catch (e) {
-      store(id, label === "small" ? "Маленький PNG" : "Большой PNG", "fail", "", { name: e && e.name ? e.name : "Error", message: e && e.message ? e.message : String(e) }, Math.round((performance.now() - t0) * 10) / 10, { bytes: blob.size });
+      store(id, title, "fail", "", { name: e && e.name ? e.name : "Error", message: e && e.message ? e.message : String(e) }, Math.round((performance.now() - t0) * 10) / 10, { bytes: blob.size });
     }
   }
 

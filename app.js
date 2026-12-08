@@ -5002,14 +5002,16 @@ function execCopyImage(dataURL) {
 function tryClipboardBlob(blob) {
   return new Promise(async (resolve) => {
     if (!navigator.clipboard || !navigator.clipboard.write || !window.ClipboardItem) { resolve(false); return; }
+    let file = null;
+    try { file = new File([blob], "image.png", { type: "image/png" }); } catch (e) { file = null; }
     try {
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": file || blob })]);
       resolve(true);
       return;
     } catch (e) { /* try with text */ }
     try {
       await navigator.clipboard.write([new ClipboardItem({
-        "image/png": blob,
+        "image/png": file || blob,
         "text/plain": new Blob(["картинка"], { type: "text/plain" }),
       })]);
       resolve(true);
