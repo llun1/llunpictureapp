@@ -4962,15 +4962,60 @@ async function tryShareFile(file) {
   }
 }
 
+function execCopyImage(dataURL) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      try { host.remove(); } catch (e) { /* ignore */ }
+      try { window.getSelection().removeAllRanges(); } catch (e) { /* ignore */ }
+      resolve(ok);
+    };
+    const host = document.createElement("div");
+    host.contentEditable = "true";
+    host.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;opacity:0.01;";
+    const img = new Image();
+    img.src = dataURL;
+    host.appendChild(img);
+    document.body.appendChild(host);
+    const doCopy = () => {
+      if (done) return;
+      try {
+        const range = document.createRange();
+        range.selectNodeContents(host);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        const ok = document.execCommand("copy");
+        finish(!!ok);
+      } catch (e) {
+        finish(false);
+      }
+    };
+    img.onload = () => setTimeout(doCopy, 0);
+    img.onerror = () => finish(false);
+    setTimeout(doCopy, 120);
+  });
+}
+
 async function copyImage(dataURL) {
-  try {
-    if (!navigator.clipboard || typeof ClipboardItem === "undefined") return false;
-    const blob = dataURLtoBlob(dataURL);
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-    return true;
-  } catch (e) {
-    return false;
+  const blob = dataURLtoBlob(dataURL);
+  if (navigator.clipboard && window.ClipboardItem) {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      return true;
+    } catch (e) { /* try html */ }
+    try {
+      const html = '<img src="' + dataURL + '">';
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/html": new Blob([html], { type: "text/html" }),
+        "text/plain": new Blob(["картинка"], { type: "text/plain" }),
+      })]);
+      return true;
+    } catch (e) { /* exec fallback */ }
   }
+  return await execCopyImage(dataURL);
 }
 
 let saveFallbackData = null;
@@ -4999,6 +5044,11 @@ $("save-close").addEventListener("click", () => {
 });
 $("save-open").addEventListener("click", () => {
   if (saveFallbackData) openSaveWindow(saveFallbackData);
+});
+$("save-copy").addEventListener("click", async () => {
+  if (!saveFallbackData) return;
+  const ok = await copyImage(saveFallbackData);
+  toast(ok ? "картинка скопирована — вставь её в чат" : "не удалось скопировать");
 });
 $("save-dialog").addEventListener("click", (e) => {
   if (e.target.id === "save-dialog") {
