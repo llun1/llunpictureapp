@@ -90,7 +90,7 @@
       { id: "copy-small", name: "Маленький PNG", sub: "320×240, Blob", blob: smallBlob },
       { id: "copy-large", name: "Большой PNG", sub: "1280×960, Blob", blob: largeBlob },
       { id: "copy-file", name: "File image.png", sub: "маленький PNG как File", blob: smallBlob, asFile: true },
-      { id: "paste", name: "Вставка из буфера", sub: "ручная проверка", blob: null },
+      { id: "paste", name: "Вставка из буфера", sub: "кнопка «Вставить сюда» + Gboard", blob: null },
     ];
     rows.forEach((row) => {
       const r = byId(row.id);
@@ -101,7 +101,7 @@
         '<div class="meta">' + escapeHtml(row.sub) + (r ? " · " + escapeHtml(r.outcome) + (r.ms != null ? " · " + r.ms + " ms" : "") : "") + "</div></div>" +
         (row.blob || row.id === "paste"
           ? (row.id === "paste"
-            ? '<span class="muted">вставь в поле ниже</span>'
+            ? '<span class="muted">«Вставить сюда» ниже</span>'
             : '<button data-copy="' + row.id + '"' + (!row.blob ? " disabled" : "") + '>Скопировать</button>')
           : '<span class="warn">готовится…</span>');
       wrap.appendChild(div);
@@ -213,6 +213,47 @@
     });
   }
 
+  function showPastedImage(blob, detail) {
+    const preview = $("preview");
+    preview.src = URL.createObjectURL(blob);
+    preview.style.display = "block";
+    $("paste-result").textContent = detail;
+    store("paste", "Вставка из буфера", "success", detail, null, 0, { bytes: blob.size, lastCopied: lastCopied });
+  }
+
+  $("paste-focus").addEventListener("click", () => {
+    const target = $("paste-target");
+    target.focus();
+    $("paste-result").textContent = "Поле активно. Выберите «Вставить» в Gboard/клавиатуре.";
+    try { document.execCommand("paste"); } catch (e) { /* ignore */ }
+  });
+
+  $("paste-read").addEventListener("click", async () => {
+    const target = $("paste-target");
+    if (!navigator.clipboard || !navigator.clipboard.read) {
+      $("paste-result").textContent = "Clipboard.read отсутствует — нажмите «Вставить сюда» и используйте Gboard.";
+      target.focus();
+      return;
+    }
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        if (item.types.indexOf("image/png") !== -1) {
+          const blob = await item.getType("image/png");
+          showPastedImage(blob, "clipboard.read: image/png " + blob.size + " байт");
+          return;
+        }
+      }
+      $("paste-result").textContent = "В буфере нет image/png: " + items.map((i) => i.types.join(",")).join(" | ");
+      store("paste", "Вставка из буфера", "fail", $("paste-result").textContent, { name: "NoImage", message: "read вернул без image/png" }, 0, { lastCopied: lastCopied });
+    } catch (e) {
+      $("paste-result").textContent = "Чтение запрещено: " + (e.name || "Error") + ". Нажмите «Вставить сюда» и используйте Gboard.";
+      target.focus();
+    }
+  });
+
+  $("paste-target").addEventListener("click", () => $("paste-target").focus());
+
   $("paste-target").addEventListener("paste", (e) => {
     const dt = e.clipboardData;
     const types = dt ? Array.from(dt.types || []) : [];
@@ -230,10 +271,7 @@
     const detail = "types=[" + types.join(",") + "] files=[" + files.map((f) => (f.type || "?") + ":" + f.size).join(",") + "] items=[" + items.map((i) => i.kind + ":" + i.type).join(",") + "]";
     $("paste-result").textContent = detail;
     if (image) {
-      const preview = $("preview");
-      preview.src = URL.createObjectURL(image);
-      preview.style.display = "block";
-      store("paste", "Вставка из буфера", "success", detail, null, 0, { bytes: image.size, lastCopied: lastCopied });
+      showPastedImage(image, detail);
     } else {
       $("preview").style.display = "none";
       store("paste", "Вставка из буфера", "fail", detail, { name: "NoImage", message: "в буфере нет image/*" }, 0, { lastCopied: lastCopied });
