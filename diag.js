@@ -13,6 +13,7 @@
   let pngFile = null;
   let pngDataURL = null;
   let assetReady = false;
+  let largeBlobPromise = null;
 
   const env = {
     ua: navigator.userAgent,
@@ -88,6 +89,25 @@
     });
   }
 
+  function getLargeBlob() {
+    if (largeBlobPromise) return largeBlobPromise;
+    largeBlobPromise = new Promise((resolve) => {
+      const c = document.createElement("canvas");
+      c.width = 1000;
+      c.height = 1000;
+      const x = c.getContext("2d");
+      const img = x.createImageData(c.width, c.height);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const v = Math.floor(Math.random() * 256);
+        d[i] = v; d[i + 1] = (v * 3) & 255; d[i + 2] = (v * 7) & 255; d[i + 3] = 255;
+      }
+      x.putImageData(img, 0, 0);
+      c.toBlob((blob) => resolve(blob), "image/png");
+    });
+    return largeBlobPromise;
+  }
+
   const tests = [
     {
       id: "clip-text", name: "Clipboard writeText", api: "navigator.clipboard.writeText", gesture: true, safe: true,
@@ -119,6 +139,20 @@
         await navigator.clipboard.write([item]);
         return ok("image/png + text/plain записаны");
       },
+    },
+    {
+      id: "clip-png-large", name: "Clipboard large PNG", api: "navigator.clipboard.write / ClipboardItem(image/png)", gesture: true, safe: true,
+      run: async () => {
+        if (!navigator.clipboard || !navigator.clipboard.write || !window.ClipboardItem) return unsupported();
+        const blob = await getLargeBlob();
+        if (!blob) return fail("large Blob не готов");
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        return ok("записан PNG " + Math.round(blob.size / 1024) + " КБ");
+      },
+    },
+    {
+      id: "clip-paste", name: "Paste image into target", api: "paste event / DataTransfer", gesture: false, safe: false,
+      run: async () => unsupported("manual: вставьте в поле выше"),
     },
     {
       id: "exec-text", name: "execCommand copy text", api: "document.execCommand('copy')", gesture: true, safe: true,
@@ -397,12 +431,14 @@
     const by = (id) => results.find((r) => r.id === id);
     const share = by("share-file");
     const cnp = by("clip-png");
+    const large = by("clip-png-large");
     const cpt = by("clip-png-text");
     const txt = by("clip-text");
     const el = $("conclusion");
     if (!el) return;
     let msg = "Пока нет данных. Запустите тесты.";
     if (share && share.outcome === "success") msg = "Web Share с File работает — это рабочий путь передачи PNG.";
+    else if (cnp && cnp.outcome === "success" && large && large.outcome !== "success") msg = "Clipboard image/png работает для небольшого PNG, но большой PNG не прошёл. Нужно уменьшать изображение перед копированием.";
     else if (cnp && cnp.outcome === "success") msg = "Clipboard image/png работает. Можно вставить изображение в чат.";
     else if (cpt && cpt.outcome === "success") msg = "Clipboard PNG+text работает. Вставьте изображение в чат.";
     else if (txt && txt.outcome === "success") msg = "Работает только текстовый буфер. Для PNG нужен обходной путь.";
@@ -433,6 +469,30 @@
     ta.focus();
     ta.select();
     try { document.execCommand("copy"); } catch (e) { /* ignore */ }
+  });
+
+  $("paste-target").addEventListener("paste", (e) => {
+    const dt = e.clipboardData;
+    const types = dt ? Array.from(dt.types || []) : [];
+    const files = dt ? Array.from(dt.files || []) : [];
+    const items = dt ? Array.from(dt.items || []).map((i) => i.type + ":" + i.kind) : [];
+    const image = files.find((f) => f.type && f.type.indexOf("image/") === 0);
+    const detail = "types=[" + types.join(",") + "] files=[" + files.map((f) => f.type + ":" + f.size).join(",") + "] items=[" + items.join(",") + "]";
+    $("paste-result").textContent = detail;
+    const t = tests.find((x) => x.id === "clip-paste");
+    const out = image ? ok("вставлен " + image.type + " " + image.size + " байт") : fail("в буфере нет image/*");
+    out.detail = detail;
+    const rec = {
+      id: t.id, name: t.name, api: t.api, gesture: false,
+      outcome: out.outcome, detail: out.detail, error: out.error || null,
+      ms: 0, secureContext: !!window.isSecureContext, ua: navigator.userAgent,
+      tgVersion: tg ? tg.version : null, at: new Date().toISOString(),
+    };
+    results = results.filter((r) => r.id !== t.id);
+    results.push(rec);
+    save();
+    renderTests();
+    updateConclusion();
   });
 
   renderEnv();

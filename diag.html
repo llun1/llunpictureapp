@@ -103,7 +103,14 @@
     </table>
   </div>
 
-  <h2>3. Telegram / Android surfaces</h2>
+  <h2>3. Clipboard paste check</h2>
+  <div class="card">
+    <p>1. Запустите <b>Clipboard PNG</b>.<br>2. Нажмите в поле ниже и выберите «Вставить» (long-press → Paste).</p>
+    <div id="paste-target" contenteditable="true" style="min-height:70px;border:2px dashed #ff4fa3;padding:8px;background:#12040b;color:#ffd6e9;">вставь сюда</div>
+    <pre id="paste-result" style="margin-top:8px;">типы: —</pre>
+  </div>
+
+  <h2>4. Telegram / Android surfaces</h2>
   <div class="card">
     <p><b>DownloadListener</b> — срабатывает только если нативное приложение Telegram зарегистрировало его для WebView. Из JS это не проверить; <code>&lt;a download&gt;</code> и blob обычно не доходят.</p>
     <p><b>WebChromeClient</b> — отвечает за file chooser, console, progress; не за «Поделиться» и не за сохранение Canvas.</p>

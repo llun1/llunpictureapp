@@ -4999,23 +4999,63 @@ function execCopyImage(dataURL) {
   });
 }
 
-async function copyImage(dataURL) {
-  const blob = dataURLtoBlob(dataURL);
-  if (navigator.clipboard && window.ClipboardItem) {
+function tryClipboardBlob(blob) {
+  return new Promise(async (resolve) => {
+    if (!navigator.clipboard || !navigator.clipboard.write || !window.ClipboardItem) { resolve(false); return; }
     try {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-      return true;
-    } catch (e) { /* try html */ }
+      resolve(true);
+      return;
+    } catch (e) { /* try with text */ }
+    try {
+      await navigator.clipboard.write([new ClipboardItem({
+        "image/png": blob,
+        "text/plain": new Blob(["картинка"], { type: "text/plain" }),
+      })]);
+      resolve(true);
+    } catch (e) {
+      resolve(false);
+    }
+  });
+}
+
+function downscalePng(dataURL, maxSide) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxSide / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      if (scale >= 1) { resolve(null); return; }
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+      c.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+      const x = c.getContext("2d");
+      x.imageSmoothingEnabled = true;
+      x.drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob((blob) => resolve(blob), "image/png");
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataURL;
+  });
+}
+
+async function copyImage(dataURL) {
+  const blob = dataURLtoBlob(dataURL);
+  if (await tryClipboardBlob(blob)) return "full";
+  for (const side of [900, 700, 500]) {
+    const small = await downscalePng(dataURL, side);
+    if (small && await tryClipboardBlob(small)) return "small";
+  }
+  if (navigator.clipboard && window.ClipboardItem) {
     try {
       const html = '<img src="' + dataURL + '">';
       await navigator.clipboard.write([new ClipboardItem({
         "text/html": new Blob([html], { type: "text/html" }),
         "text/plain": new Blob(["картинка"], { type: "text/plain" }),
       })]);
-      return true;
+      return "html";
     } catch (e) { /* exec fallback */ }
   }
-  return await execCopyImage(dataURL);
+  return (await execCopyImage(dataURL)) ? "exec" : false;
 }
 
 let saveFallbackData = null;
@@ -5092,8 +5132,12 @@ $("save-open").addEventListener("click", () => {
 });
 $("save-copy").addEventListener("click", async () => {
   if (!saveFallbackData) return;
-  const ok = await copyImage(saveFallbackData);
-  toast(ok ? "картинка скопирована — вставь её в чат" : "не удалось скопировать");
+  const result = await copyImage(saveFallbackData);
+  if (result === "full") toast("картинка скопирована — вставь её в чат");
+  else if (result === "small") toast("скопирована уменьшенная картинка — вставь её в чат");
+  else if (result === "html") toast("скопировано как HTML-картинка");
+  else if (result === "exec") toast("скопировано через execCommand");
+  else toast("не удалось скопировать");
 });
 $("save-dialog").addEventListener("click", (e) => {
   if (e.target.id === "save-dialog") {
