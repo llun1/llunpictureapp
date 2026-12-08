@@ -1235,8 +1235,7 @@ body.tg-fullscreen.tg-android .topbar { margin-top: max(58px, var(--tg-content-t
 .orbit-heart-img { width: 12px; height: 12px; display: block; pointer-events: none; }
 .heart-pic { width: 0.72em; height: 0.72em; display: block; pointer-events: none; }
 
-.save-image { display: block; max-width: 100%; max-height: 42vh; margin: 0 auto; border: 2px solid #000; background: #fff; }
-.save-card { width: min(92vw, 420px); }
 
-.save-image-link { display: block; -webkit-touch-callout: default; user-select: auto; }
-.save-image { -webkit-touch-callout: default; user-select: auto; pointer-events: auto; }
+
+.android-warning { color: #80004a; font-size: 13px; line-height: 1.5; margin: 0 0 10px; }
+.android-notice-card .btn { width: 100%; }

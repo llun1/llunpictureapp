@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Roboto+Condensed:wght@700&family=Comic+Neue:wght@700&family=Lobster&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=1.65" />
+  <link rel="stylesheet" href="styles.css?v=1.66" />
 </head>
 <body class="dark">
 
@@ -44,7 +44,7 @@
           привет это <span class="welcome-name">ллуньСЕРДЕЧКО's</span>
           приложка чтобы шрифт импакт накладывать и еще приколы делать
         </p>
-        <div class="app-version">версия 1.65</div>
+        <div class="app-version">версия 1.66</div>
         <div class="orbit-wrap" id="orbit-wrap">
           <div class="orbit">
             <span class="orbit-spoke" style="--a:0deg"></span>
@@ -428,24 +428,16 @@
     </div>
   </div>
 
-  <div class="anime-dialog hidden" id="save-dialog">
-    <div class="anime-card save-card">
-      <div class="anime-title">сохрани картинку</div>
-      <img id="save-image" class="save-image" alt="" />
-      <div class="anime-status">«Поделиться» — системное меню Android · «Открыть» и «Копировать» — без загрузки на сервер</div>
-      <div class="row">
-        <button class="btn primary" id="save-share" disabled>Поделиться</button>
-        <button class="btn" id="save-open">Открыть</button>
-      </div>
-      <div class="row">
-        <button class="btn" id="save-copy">Копировать</button>
-        <button class="btn" id="save-close">Закрыть</button>
-      </div>
+  <div class="anime-dialog hidden" id="android-notice">
+    <div class="anime-card android-notice-card">
+      <div class="anime-title">сохранение на android</div>
+      <p class="android-warning">текущая версия не дает сохранить картинку на андройд ((( паша дуров дурачок или андроид это помойка, скоро че-нить с этим сделаю пока можете потыкать кнопочки и заскриншотить результатик</p>
+      <button class="btn primary" id="android-notice-close">Закрыть</button>
     </div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.65"></script>
+  <script src="app.js?v=1.66"></script>
 </body>
 </html>

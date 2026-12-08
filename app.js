@@ -5060,93 +5060,17 @@ async function copyImage(dataURL) {
   return (await execCopyImage(dataURL)) ? "exec" : false;
 }
 
-let saveFallbackData = null;
-let saveShareFile = null;
-
-function prepareSaveShareFile() {
-  saveShareFile = null;
-  const btn = $("save-share");
-  if (btn) { btn.disabled = true; btn.classList.add("disabled"); }
-  if (!editorCanvas || typeof editorCanvas.toBlob !== "function") return;
-  editorCanvas.toBlob((blob) => {
-    if (!blob) return;
-    try {
-      saveShareFile = new File([blob], "image.png", { type: "image/png" });
-      if (btn) { btn.disabled = false; btn.classList.remove("disabled"); }
-    } catch (e) {
-      saveShareFile = null;
-    }
-  }, "image/png");
+function isAndroidPlatform() {
+  return isAndroid || !!(tg && tg.platform === "android");
 }
 
-async function sharePreparedFile(file) {
-  if (!file) return "unsupported";
-  if (!navigator.share) return "unsupported";
-  if (!navigator.canShare) return "unsupported";
-  try {
-    if (!navigator.canShare({ files: [file] })) return "unsupported";
-  } catch (e) {
-    return "unsupported";
-  }
-  try {
-    await navigator.share({ files: [file], title: "Изображение" });
-    return "shared";
-  } catch (e) {
-    if (e && e.name === "AbortError") return "cancelled";
-    return "error";
-  }
+function showAndroidNotice() {
+  const el = $("android-notice");
+  if (el) el.classList.remove("hidden");
 }
 
-function showSaveFallback(dataURL) {
-  saveFallbackData = dataURL;
-  $("save-image").src = dataURL;
-  $("save-dialog").classList.remove("hidden");
-  prepareSaveShareFile();
-}
-
-function openSaveWindow(dataURL) {
-  let url = null;
-  try { url = URL.createObjectURL(dataURLtoBlob(dataURL)); } catch (e) { /* ignore */ }
-  if (!url) return;
-  setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 300000);
-  try {
-    window.location.assign(url);
-  } catch (e) {
-    try { window.open(url, "_self"); } catch (err) { /* ignore */ }
-  }
-}
-
-$("save-share").addEventListener("click", async () => {
-  if (!saveShareFile) return;
-  const status = await sharePreparedFile(saveShareFile);
-  if (status === "shared") toast("изображение отправлено");
-  else if (status === "cancelled") toast("поделиться отменено");
-  else if (status === "unsupported") toast("системное «Поделиться» недоступно — используй «Открыть» или «Копировать»");
-  else toast("не удалось поделиться");
-});
-$("save-close").addEventListener("click", () => {
-  $("save-dialog").classList.add("hidden");
-  saveFallbackData = null;
-  saveShareFile = null;
-});
-$("save-open").addEventListener("click", () => {
-  if (saveFallbackData) openSaveWindow(saveFallbackData);
-});
-$("save-copy").addEventListener("click", async () => {
-  if (!saveFallbackData) return;
-  const result = await copyImage(saveFallbackData);
-  if (result === "full") toast("картинка скопирована — вставь её в чат");
-  else if (result === "small") toast("скопирована уменьшенная картинка — вставь её в чат");
-  else if (result === "html") toast("скопировано как HTML-картинка");
-  else if (result === "exec") toast("скопировано через execCommand");
-  else toast("не удалось скопировать");
-});
-$("save-dialog").addEventListener("click", (e) => {
-  if (e.target.id === "save-dialog") {
-    $("save-dialog").classList.add("hidden");
-    saveFallbackData = null;
-    saveShareFile = null;
-  }
+$("android-notice-close").addEventListener("click", () => {
+  $("android-notice").classList.add("hidden");
 });
 
 async function saveAction(dataURL, filename) {
@@ -5159,9 +5083,8 @@ async function saveAction(dataURL, filename) {
     return;
   }
 
-  const androidLike = isAndroid || !!(tg && tg.platform === "android");
-  if (androidLike) {
-    showSaveFallback(dataURL);
+  if (isAndroidPlatform()) {
+    showAndroidNotice();
     return;
   }
 
@@ -5250,6 +5173,10 @@ function setSaveLabel() {
 
 $("btn-editor-save").addEventListener("click", async () => {
   if (!editor.image || editor.mode === "crop") return;
+  if (isAndroidPlatform()) {
+    showAndroidNotice();
+    return;
+  }
   hapticTap();
   editor.texts.forEach(trimTextEnd);
   renderEditor();
@@ -5395,6 +5322,7 @@ async function init() {
   setTimeout(() => setMenuPage(editor.menuPage || 0, false), 60);
   setTimeout(positionOrbit, 50);
   window.addEventListener("resize", () => setTimeout(positionOrbit, 0));
+  if (isAndroidPlatform()) setTimeout(showAndroidNotice, 250);
 }
 
 init();
