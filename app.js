@@ -5019,11 +5019,47 @@ async function copyImage(dataURL) {
 }
 
 let saveFallbackData = null;
+let saveShareFile = null;
+
+function prepareSaveShareFile() {
+  saveShareFile = null;
+  const btn = $("save-share");
+  if (btn) { btn.disabled = true; btn.classList.add("disabled"); }
+  if (!editorCanvas || typeof editorCanvas.toBlob !== "function") return;
+  editorCanvas.toBlob((blob) => {
+    if (!blob) return;
+    try {
+      saveShareFile = new File([blob], "image.png", { type: "image/png" });
+      if (btn) { btn.disabled = false; btn.classList.remove("disabled"); }
+    } catch (e) {
+      saveShareFile = null;
+    }
+  }, "image/png");
+}
+
+async function sharePreparedFile(file) {
+  if (!file) return "unsupported";
+  if (!navigator.share) return "unsupported";
+  if (!navigator.canShare) return "unsupported";
+  try {
+    if (!navigator.canShare({ files: [file] })) return "unsupported";
+  } catch (e) {
+    return "unsupported";
+  }
+  try {
+    await navigator.share({ files: [file], title: "Изображение" });
+    return "shared";
+  } catch (e) {
+    if (e && e.name === "AbortError") return "cancelled";
+    return "error";
+  }
+}
 
 function showSaveFallback(dataURL) {
   saveFallbackData = dataURL;
   $("save-image").src = dataURL;
   $("save-dialog").classList.remove("hidden");
+  prepareSaveShareFile();
 }
 
 function openSaveWindow(dataURL) {
@@ -5038,9 +5074,18 @@ function openSaveWindow(dataURL) {
   }
 }
 
+$("save-share").addEventListener("click", async () => {
+  if (!saveShareFile) return;
+  const status = await sharePreparedFile(saveShareFile);
+  if (status === "shared") toast("изображение отправлено");
+  else if (status === "cancelled") toast("поделиться отменено");
+  else if (status === "unsupported") toast("системное «Поделиться» недоступно — используй «Открыть» или «Копировать»");
+  else toast("не удалось поделиться");
+});
 $("save-close").addEventListener("click", () => {
   $("save-dialog").classList.add("hidden");
   saveFallbackData = null;
+  saveShareFile = null;
 });
 $("save-open").addEventListener("click", () => {
   if (saveFallbackData) openSaveWindow(saveFallbackData);
@@ -5054,6 +5099,7 @@ $("save-dialog").addEventListener("click", (e) => {
   if (e.target.id === "save-dialog") {
     $("save-dialog").classList.add("hidden");
     saveFallbackData = null;
+    saveShareFile = null;
   }
 });
 
