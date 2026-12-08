@@ -3,130 +3,70 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Diagnostics — image handoff</title>
+<title>Clipboard image check</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  :root {
-    --bg: #1b0711;
-    --panel: #2a0b1c;
-    --line: #ff4fa3;
-    --text: #ffe6f3;
-    --muted: #d99ab9;
-    --ok: #59ff9c;
-    --bad: #ff6b6b;
-    --warn: #ffd166;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font: 13px/1.4 "Courier New", Courier, monospace;
-    padding: 12px;
-  }
-  h1 { font-size: 17px; margin: 0 0 4px; color: var(--line); }
-  h2 { font-size: 14px; margin: 18px 0 8px; color: var(--line); }
-  p { margin: 4px 0; color: var(--muted); }
-  .card {
-    background: var(--panel);
-    border: 2px solid #000;
-    box-shadow: 3px 3px 0 #000;
-    padding: 10px;
-    margin: 0 0 10px;
-  }
-  pre {
-    white-space: pre-wrap;
-    word-break: break-word;
-    margin: 0;
-    font-size: 11px;
-    color: #ffd6e9;
-  }
-  table { width: 100%; border-collapse: collapse; font-size: 11px; }
-  th, td { border: 1px solid #6d2148; padding: 5px; vertical-align: top; text-align: left; }
-  th { background: #3b0d25; color: #ffd6e9; position: sticky; top: 0; }
-  td.name { min-width: 150px; }
-  td.res { min-width: 100px; }
-  .ok { color: var(--ok); font-weight: bold; }
-  .bad { color: var(--bad); font-weight: bold; }
-  .warn { color: var(--warn); font-weight: bold; }
-  .api { color: #9fd8ff; }
-  button {
-    border: 2px solid #ff9ad0 #80004a #80004a #ff9ad0;
-    background: #ff4fa3;
-    color: #fff;
-    font: bold 11px "Courier New", monospace;
-    padding: 5px 7px;
-    cursor: pointer;
-    margin: 2px 4px 2px 0;
-  }
-  button:active { border-color: #80004a #ff9ad0 #ff9ad0 #80004a; }
-  button.ghost { background: #3b0d25; color: #ffd6e9; border-color: #6d2148; }
-  textarea {
-    width: 100%;
-    min-height: 170px;
-    background: #12040b;
-    color: #b9ffd6;
-    border: 2px solid #6d2148;
-    font: 11px/1.35 "Courier New", monospace;
-    padding: 6px;
-  }
-  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .scroll { overflow-x: auto; }
-  .note { font-size: 11px; color: var(--muted); }
-  .tag { display: inline-block; padding: 1px 4px; border: 1px solid #6d2148; margin: 1px; }
-  code { color: #ffd166; }
+  :root { --bg:#1b0711; --panel:#2a0b1c; --line:#ff4fa3; --text:#ffe6f3; --muted:#d99ab9; --ok:#59ff9c; --bad:#ff6b6b; --warn:#ffd166; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.45 "Courier New",Courier,monospace; padding:12px; }
+  h1 { font-size:17px; margin:0 0 4px; color:var(--line); }
+  h2 { font-size:13px; margin:16px 0 7px; color:var(--line); }
+  p { margin:4px 0; color:var(--muted); }
+  .card { background:var(--panel); border:2px solid #000; box-shadow:3px 3px 0 #000; padding:10px; margin:0 0 10px; }
+  pre { white-space:pre-wrap; word-break:break-word; margin:0; font-size:11px; color:#ffd6e9; }
+  button { border:2px solid #ff9ad0 #80004a #80004a #ff9ad0; background:#ff4fa3; color:#fff; font:bold 12px "Courier New",monospace; padding:8px 10px; cursor:pointer; margin:3px 5px 3px 0; }
+  button:active { border-color:#80004a #ff9ad0 #ff9ad0 #80004a; }
+  button:disabled { opacity:.45; cursor:default; }
+  button.ghost { background:#3b0d25; color:#ffd6e9; border-color:#6d2148; }
+  #paste-target { min-height:82px; border:2px dashed var(--line); padding:8px; background:#12040b; color:#ffd6e9; margin:6px 0; }
+  #preview { display:none; max-width:100%; max-height:180px; margin-top:6px; border:2px solid #000; }
+  textarea { width:100%; min-height:180px; background:#12040b; color:#b9ffd6; border:2px solid #6d2148; font:11px/1.35 "Courier New",monospace; padding:6px; }
+  .row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .ok { color:var(--ok); font-weight:bold; }
+  .bad { color:var(--bad); font-weight:bold; }
+  .warn { color:var(--warn); font-weight:bold; }
+  .muted { color:var(--muted); }
+  .test { display:grid; grid-template-columns:1fr auto; gap:6px; align-items:center; padding:7px 0; border-bottom:1px dashed #6d2148; }
+  .test:last-child { border-bottom:0; }
+  .test .name { font-weight:bold; }
+  .test .meta { grid-column:1 / -1; font-size:11px; color:var(--muted); }
+  code { color:#ffd166; }
 </style>
 </head>
 <body>
-  <h1>image handoff diagnostics</h1>
-  <p>Проверка локальной передачи PNG в Android/Telegram WebView. Ничего не загружается в интернет.</p>
+  <h1>clipboard image check</h1>
+  <p>Только то, что нужно: маленький PNG, большой PNG и ручная вставка. Никаких загрузок на сервер.</p>
 
+  <h2>Environment</h2>
+  <div class="card"><pre id="env">…</pre></div>
+
+  <h2>PNG → Clipboard</h2>
+  <div class="card">
+    <div id="tests"></div>
+    <p class="muted" id="hint">Готовлю тестовые PNG…</p>
+  </div>
+
+  <h2>Paste → проверка</h2>
+  <div class="card">
+    <p>1. Нажмите «Скопировать маленький PNG» или большой.<br>
+       2. Нажмите в поле ниже и выберите «Вставить» / Paste.</p>
+    <div id="paste-target" contenteditable="true">вставь сюда</div>
+    <div id="paste-result" class="muted">типы: —</div>
+    <img id="preview" alt="" />
+  </div>
+
+  <h2>Итог</h2>
+  <div class="card"><div id="conclusion">—</div></div>
+
+  <h2>Report</h2>
   <div class="card">
     <div class="row">
-      <button id="run-safe">Запустить безопасные тесты</button>
       <button id="export" class="ghost">Показать JSON</button>
       <button id="clear" class="ghost">Очистить</button>
     </div>
-    <p class="note">Тесты с share/open/intent запускайте отдельными кнопками: им нужен пользовательский жест.</p>
+    <textarea id="json" spellcheck="false" placeholder="JSON появится здесь"></textarea>
   </div>
 
-  <h2>1. Environment</h2>
-  <div class="card"><pre id="env">…</pre></div>
-
-  <h2>2. Tests</h2>
-  <div class="card scroll">
-    <table id="tests">
-      <thead>
-        <tr><th>Тест</th><th>API</th><th>Есть</th><th>Результат</th><th>Ошибка</th><th>ms</th><th></th></tr>
-      </thead>
-      <tbody></tbody>
-    </table>
-  </div>
-
-  <h2>3. Clipboard paste check</h2>
-  <div class="card">
-    <p>1. Запустите <b>Clipboard PNG</b>.<br>2. Нажмите в поле ниже и выберите «Вставить» (long-press → Paste).</p>
-    <div id="paste-target" contenteditable="true" style="min-height:70px;border:2px dashed #ff4fa3;padding:8px;background:#12040b;color:#ffd6e9;">вставь сюда</div>
-    <pre id="paste-result" style="margin-top:8px;">типы: —</pre>
-  </div>
-
-  <h2>4. Telegram / Android surfaces</h2>
-  <div class="card">
-    <p><b>DownloadListener</b> — срабатывает только если нативное приложение Telegram зарегистрировало его для WebView. Из JS это не проверить; <code>&lt;a download&gt;</code> и blob обычно не доходят.</p>
-    <p><b>WebChromeClient</b> — отвечает за file chooser, console, progress; не за «Поделиться» и не за сохранение Canvas.</p>
-    <p><b>ClipboardManager</b> — системный буфер Android. WebView может писать текст, но image/png через Clipboard API часто запрещён Permissions Policy.</p>
-    <p><b>ContentProvider</b> / <b>FileProvider</b> — нужны для раздачи файла через <code>content://</code>; у Mini App нет к ним JS-доступа.</p>
-    <p><b>ACTION_SEND</b> — системный intent «Поделиться». JS не может запустить его напрямую; <code>intent://</code> может быть перехвачен WebView или заблокирован Telegram.</p>
-    <p><b>Blob URL</b> — отображается в WebView, но не даёт DownloadListener/сохранения.</p>
-    <p><b>Data URL</b> — верхнеуровневая навигация в Chrome блокируется; в WebView поведение зависит от клиента.</p>
-    <p><b>Telegram API</b>: <code>downloadFile</code> требует HTTPS-URL; <code>shareMessage</code> — prepared inline message; <code>shareToStory</code> — HTTPS media_url; <code>CloudStorage/DeviceStorage</code> — строки, не файлы.</p>
-  </div>
-
-  <h2>4. Raw report</h2>
-  <div class="card">
-    <textarea id="json" spellcheck="false" placeholder="Здесь появится JSON после тестов"></textarea>
-  </div>
-
-  <script src="diag.js?v=1"></script>
+  <script src="diag.js?v=2"></script>
 </body>
 </html>
