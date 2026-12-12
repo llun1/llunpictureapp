@@ -1,0 +1,67 @@
+/* ============================================================
+   Meme Studio — розовый Web 1.0
+   ============================================================ */
+
+body.dark, body.light {
+  --bg: #ffd6ef;
+  --panel: #ffe9f6;
+  --panel-2: #ffd0ea;
+  --text: #000000;
+  --muted: #7a3a5c;
+  --accent: #ff2d95;
+  --accent-dark: #b30062;
+  --btn: #ffe0f1;
+  --btn-hi: #ffffff;
+  --btn-lo: #c46a9a;
+  --link: #cc0066;
+  --ui-font: "AppUI", Tahoma, "MS Sans Serif", Verdana, Geneva, Arial, sans-serif;
+  --mono-font: "AppMono", "Courier New", Courier, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--text);
+  font-family: var(--ui-font);
+  font-size: 13px;
+  -webkit-text-size-adjust: 100%;
+}
+
+html { height: 100%; overflow: hidden; }
+
+body {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  height: var(--app-h, 100%);
+  overflow: hidden;
+  overscroll-behavior: none;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  background-color: var(--bg);
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.5) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.5) 0 1px, transparent 1px 6px);
+}
+
+/* ---------- Экраны ---------- */
+.screen {
+  display: none;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+.screen.active { display: flex; }
+
+.hidden { display: none !important; }
+

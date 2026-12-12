@@ -1,0 +1,145 @@
+
+
+#editor-main { overflow: hidden; }
+.menu-viewport {
+  width: calc(100% + 20px);
+  margin-left: -10px;
+  overflow: hidden;
+}
+.menu-pages {
+  display: flex;
+  width: 200%;
+  transition: none;
+}
+.menu-pages.page2 { transform: translateX(-50%); }
+@keyframes menuTo2 { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes menuTo1 { from { transform: translateX(-50%); } to { transform: translateX(0); } }
+.menu-pages.anim-to2 { animation: menuTo2 0.42s cubic-bezier(0.16, 1.7, 0.3, 1) both; }
+.menu-pages.anim-to1 { animation: menuTo1 0.42s cubic-bezier(0.16, 1.7, 0.3, 1) both; }
+.menu-page {
+  flex: 0 0 50%;
+  min-width: 0;
+  padding: 0 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.menu-flip {
+  background: #fff0f7 !important;
+  border: 2px dashed var(--accent) !important;
+  color: #80004a !important;
+  font-family: var(--mono-font);
+  font-weight: bold;
+}
+
+.demo-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0,0,0,0.35);
+}
+.demo-card {
+  width: min(90vw, 380px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--panel);
+  border: 3px solid;
+  border-color: var(--btn-hi) var(--btn-lo) var(--btn-lo) var(--btn-hi);
+}
+
+.welcome-buttons .btn,
+.choose-col .btn,
+.choose-col .choose-btn { width: 92px; min-width: 92px; }
+.choose-col { width: 92px; }
+.menu-flip { touch-action: none; user-select: none; }
+
+.orbit-spoke {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 138px;
+  height: 0;
+  border-top: 2px dashed rgba(255, 79, 163, 0.75);
+  transform-origin: 0 0;
+  transform: rotate(var(--a));
+  pointer-events: none;
+}
+
+@keyframes spokeFade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.orbit-spoke { animation: spokeFade 2.5s linear forwards; }
+
+.tg-top-spacer {
+  display: none;
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 38px;
+  background: #000000;
+  z-index: 500;
+}
+body.tg-fullscreen .tg-top-spacer { display: block; }
+body.tg-fullscreen .topbar { margin-top: 38px; }
+body.tg-sheet #editor-row-save {
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+  border-radius: 0 0 18px 18px;
+}
+body.tg-fullscreen #editor-row-save {
+  padding-bottom: 8px;
+  border-radius: 0;
+}
+
+.menu-flip { position: relative; display: flex; align-items: center; justify-content: center; }
+.menu-arrow { position: absolute; top: 50%; transform: translateY(-50%); }
+.menu-arrow.left { left: 8px; }
+.menu-arrow.right { right: 8px; }
+
+body.tg-sheet .panel { padding-bottom: max(10px, env(safe-area-inset-bottom)); border-radius: 0 0 18px 18px; }
+body.tg-sheet .stack,
+body.tg-sheet .text-toolbar { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+
+body.tg-sheet .text-toolbar { padding-bottom: max(22px, env(safe-area-inset-bottom)); border-radius: 0 0 18px 18px; }
+.open-hearts { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 300; }
+.open-heart {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  color: var(--accent);
+  animation: openHeartFly 1.0s ease-out forwards;
+  animation-delay: var(--delay, 0s);
+}
+@keyframes openHeartFly {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  18% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.25) rotate(var(--rot)); }
+}
+
+.zoom-btn { margin-right: 4px; }
+#editor-canvas { transition: none; }
+
+body.tg-fullscreen.tg-android .tg-top-spacer { height: max(58px, var(--tg-content-top, 0px)); }
+body.tg-fullscreen.tg-android .topbar { margin-top: max(58px, var(--tg-content-top, 0px)); }
+
+.btn::after { content: ""; position: absolute; inset: 0; }
+
+
+.menu-pages { will-change: transform; }
+
+
+.app-version, .anime-title, .topbar-dims, .menu-flip { font-family: var(--ui-font); }
+
+.orbit-heart-img { width: 12px; height: 12px; display: block; pointer-events: none; }
+.heart-pic { width: 0.72em; height: 0.72em; display: block; pointer-events: none; }
+
+
+
+.android-warning { color: #80004a; font-size: 13px; line-height: 1.5; margin: 0 0 10px; }
+.android-notice-card .btn { width: 100%; }

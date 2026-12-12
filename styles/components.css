@@ -1,0 +1,311 @@
+.layer {
+  border: 2px solid #000000;
+  background: var(--panel);
+  padding: 8px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.layer-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.layer-label { font-size: 11px; color: var(--muted); }
+
+/* ---------- Чипы ---------- */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.chip {
+  padding: 6px 10px;
+  border-radius: 0;
+  border: 2px solid;
+  border-color: var(--btn-hi) var(--btn-lo) var(--btn-lo) var(--btn-hi);
+  background: var(--btn);
+  color: #000000;
+  font-size: 12px;
+  font-family: var(--ui-font);
+  cursor: pointer;
+}
+.chip.active {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: #ff9ad0 #80004a #80004a #ff9ad0;
+}
+
+/* ---------- Скрытый input ---------- */
+.file-input {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------- Тост ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + var(--safe-bottom, 0px));
+  transform: translate(-50%, 12px);
+  max-width: 88vw;
+  padding: 8px 12px;
+  border: 2px solid #000000;
+  background: #ffff66;
+  color: #000000;
+  font-size: 12px;
+  font-weight: bold;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  z-index: 100;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- Кнопка «Готово» над клавиатурой ---------- */
+.kbd-close {
+  position: fixed;
+  right: 10px;
+  bottom: 10px;
+  z-index: 120;
+  min-width: 46px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 2px solid;
+  border-color: #ff9ad0 #80004a #80004a #ff9ad0;
+  background: var(--accent);
+  color: #ffffff;
+  font-family: var(--ui-font);
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+.kbd-close:active {
+  border-color: #80004a #ff9ad0 #ff9ad0 #80004a;
+}
+
+/* ---------- Затемнение при открытой клавиатуре ---------- */
+.kbd-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.7) 0%,
+    rgba(0, 0, 0, 0.45) 45%,
+    rgba(0, 0, 0, 0.08) 100%
+  );
+}
+.kbd-dim.show { opacity: 1; }
+
+/* Длинное название приложения */
+.wordmark {
+  font-size: clamp(18px, 7vw, 27px);
+  line-height: 1.05;
+  word-break: break-word;
+}
+
+/* ---------- Приветствие и сердечки ---------- */
+.welcome {
+  font-size: 16px;
+  line-height: 1.55;
+  color: #000;
+  margin: 0 0 22px;
+}
+.welcome-name {
+  color: var(--accent);
+  font-weight: bold;
+}
+.start-btn {
+  min-height: 52px;
+  font-size: 16px;
+}
+
+.hearts {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 60;
+}
+.heart {
+  position: absolute;
+  bottom: 8%;
+  color: var(--accent);
+  animation-name: heartUp;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+@keyframes heartUp {
+  0% { transform: translateY(0) scale(0.7); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateY(-70vh) scale(1.25); opacity: 0; }
+}
+
+/* ---------- Ступенчатые ползунки со шкалой ---------- */
+.range-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.range-wrap input[type="range"] {
+  width: 100%;
+}
+.ticks {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 8px;
+  height: 8px;
+}
+.ticks span {
+  width: 1px;
+  height: 8px;
+  background: #000;
+  opacity: 0.55;
+}
+
+/* ---------- Плавающая панель текста над клавиатурой ---------- */
+.text-toolbar {
+  position: relative;
+  flex: 0 0 46%;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  background: var(--panel);
+  border-top: 2px solid #000000;
+  overflow: hidden;
+}
+.text-toolbar .btn {
+  min-height: 32px;
+  font-size: 12px;
+  padding: 0 6px;
+}
+.text-toolbar .row { gap: 6px; }
+.text-toolbar .select {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+body.kb-open .text-toolbar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0.15) 100%);
+}
+.text-toolbar .toolbar-done { margin-top: 0; }
+.hidden-input {
+  position: fixed;
+  left: 50%;
+  top: 44px;
+  width: 10px;
+  height: 10px;
+  font-size: 16px;
+  -webkit-appearance: none;
+  border-radius: 0;
+  opacity: 0.01;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+  resize: none;
+  z-index: -1;
+}
+
+/* ---------- Кнопка выбора фото с орбитой сердечек ---------- */
+.orbit-wrap {
+  position: relative;
+  width: min(98vw, 350px);
+  height: 300px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.orbit {
+  position: absolute;
+  inset: 0;
+  animation: orbitSpin 9s linear infinite;
+  transition: opacity 0.35s ease;
+}
+.orbit-wrap.fade .orbit { opacity: 0; }
+.orbit-heart {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  color: var(--accent);
+  font-size: 20px;
+  transform: translate(-50%, -50%) rotate(var(--a)) translate(138px);
+}
+.welcome-buttons {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  align-items: flex-start;
+  justify-content: center;
+}
+.choose-col {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.choose-col .btn, .choose-col .choose-btn { width: 100%; }
+.welcome-buttons .choose-btn { min-width: 0; }
+.back-btn {
+  position: fixed;
+  left: 8px;
+  top: 8px;
+  z-index: 400;
+  min-width: 34px;
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 16px;
+}
+#btn-anime-roll { position: relative; overflow: visible; }
+.roll-butterfly {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  margin-top: -7px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--accent);
+  font-weight: 300;
+  pointer-events: none;
+  animation: bflyFlap 0.6s ease-in-out infinite alternate, hintBlink 1.8s ease-in-out infinite;
+}
+@keyframes orbitSpin {
+  to { transform: rotate(360deg); }
+}
+.choose-btn {
+  position: relative;
+  z-index: 2;
+  min-width: 170px;
+}
+
+/* ---------- Случайное каваий-украшение в чёрной полосе ---------- */
+.topbar-title {
+  font-family: var(--mono-font);
+  font-size: 13px;
+  font-weight: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0;
+}
+

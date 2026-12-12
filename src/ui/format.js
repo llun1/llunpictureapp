@@ -72,3 +72,100 @@ function bindFormatChips(selector) {
     });
   });
 }
+
+// ---------- Формат ----------
+$("btn-editor-format").addEventListener("click", () => {
+  editor.editingLayerIndex = null;
+  editor.formatEditIndex = null;
+  editor.mode = "format";
+  editor.previewFrame = false;
+  editor.stretchPreview = null;
+  editor.pendingFormat = [];
+  editor.lastFormatAction = null;
+  syncFormatUI();
+  syncEditorUI();
+  renderEditor();
+});
+
+bindFormatChips("#format-stretch-chips");
+bindFormatChips("#format-crop-chips");
+
+$("btn-format-stretch").addEventListener("click", () => {
+  if (editor.pendingFormat.length && editor.lastFormatAction === "stretch") {
+    commitFormatAndExit();
+    return;
+  }
+  editor.mode = "format-stretch";
+  editor.formatBefore = editor.format;
+  editor.stretchPreview = null;
+  editor.lastFormatAction = "stretch";
+  syncFormatUI();
+  syncEditorUI();
+  renderEditor();
+});
+
+$("btn-stretch-apply").addEventListener("click", () => {
+  const fmt = editor.stretchPreview || editor.format;
+  if (fmt && fmt !== "original" && fmt !== "free") {
+    editor.pendingFormat.push({ type: "stretch", format: fmt });
+  }
+  editor.stretchPreview = null;
+  commitFormatAndExit();
+});
+
+$("btn-stretch-cancel").addEventListener("click", () => {
+  editor.format = editor.formatBefore || "original";
+  editor.stretchPreview = null;
+  editor.mode = "format";
+  syncFormatUI();
+  syncEditorUI();
+  renderEditor();
+});
+
+$("btn-format-crop").addEventListener("click", () => {
+  if (editor.pendingFormat.length && editor.lastFormatAction === "crop") {
+    commitFormatAndExit();
+    return;
+  }
+  editor.formatBefore = editor.format;
+  editor.lastFormatAction = "crop";
+  enterFormatCrop();
+});
+
+$("btn-crop-cancel2").addEventListener("click", () => {
+  editor.format = editor.formatBefore || "original";
+  editor.mode = "format";
+  editor.crop = null;
+  syncFormatUI();
+  syncEditorUI();
+  renderEditor();
+});
+
+$("btn-crop-apply2").addEventListener("click", () => {
+  const r = editor.crop.rect;
+  const W = editorCanvas.width;
+  const H = editorCanvas.height;
+  editor.pendingFormat.push({
+    type: "crop",
+    rect: { x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H },
+  });
+  editor.crop = null;
+  commitFormatAndExit();
+});
+
+$("btn-format-rotate-left").addEventListener("click", () => {
+  editor.pendingFormat.push({ type: "rotate", deg: -90 });
+  renderEditor();
+});
+$("btn-format-rotate-right").addEventListener("click", () => {
+  editor.pendingFormat.push({ type: "rotate", deg: 90 });
+  renderEditor();
+});
+$("btn-format-flip").addEventListener("click", () => {
+  editor.pendingFormat.push({ type: "flip" });
+  renderEditor();
+});
+
+$("btn-format-done").addEventListener("click", () => {
+  commitFormatAndExit();
+});

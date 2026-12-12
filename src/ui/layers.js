@@ -85,3 +85,105 @@ function renderLayersUI() {
   }
   syncLayerLimitUI();
 }
+
+// ---------- Слои UI ----------
+$("btn-editor-layers").addEventListener("click", () => {
+  editor.mode = "layers";
+  if (editor.activeLayer === -1 || editor.activeLayer >= editor.layers.length) {
+    editor.activeLayer = editor.layers.length ? editor.layers.length - 1 : -2;
+  }
+  syncEditorUI();
+  syncLayerLimitUI();
+  renderLayersUI();
+  renderEditor();
+});
+
+$("btn-layers-done").addEventListener("click", () => {
+  editor.mode = null;
+  syncEditorUI();
+  renderEditor();
+});
+
+$("btn-layer-delete").addEventListener("click", () => {
+  if (editor.activeLayer === -2) return;
+  if (editor.activeLayer < 0 || editor.activeLayer >= editor.layers.length) return;
+  const op = editor.layers[editor.activeLayer];
+  if (op && op.type === "text") {
+    const ids = op.textIds || [];
+    editor.texts = editor.texts.filter((t) => ids.indexOf(t.id) === -1);
+    if (editor.textSession === op) editor.textSession = null;
+  }
+  editor.layers.splice(editor.activeLayer, 1);
+  editor.activeLayer = editor.layers.length - 1;
+  editor.sliderBase = null;
+  editor.dragPrefix = null;
+  syncLayerLimitUI();
+  renderEditor();
+  renderLayersUI();
+});
+
+$("btn-layer-insert").addEventListener("click", () => {
+  const idx = editor.activeLayer;
+  if (idx < 0 || idx >= editor.layers.length) return;
+  const op = editor.layers[idx];
+  editor.editingLayerIndex = idx;
+  if (op.type === "adjust") {
+    editor.adjust = Object.assign({}, op.params);
+    editor.sliderBase = buildComposite(idx - 1);
+    editor.mode = "adjust";
+    syncAdjustUI();
+    syncEditorUI();
+    renderEditor();
+  } else if (op.type === "effects") {
+    editor.effects = Object.assign({}, op.params);
+    editor.sliderBase = buildComposite(idx - 1);
+    editor.mode = "effects";
+    syncEffectsUI();
+    syncEditorUI();
+    renderEditor();
+  } else if (op.type === "text") {
+    const id = (op.textIds || [])[0];
+    if (id != null) selectText(id, false);
+  } else if (op.type === "demotivator") {
+    openDemoDialog(op.title || "", op.caption || "", idx);
+  } else if (op.type === "expand") {
+    editor.expandSide = op.side || "top";
+    editor.expandHeight = op.height != null ? op.height : 10;
+    editor.expandColor = op.color || "#ffffff";
+    editor.expandBase = buildComposite(idx - 1);
+    editor.mode = "expand";
+    syncExpandUI();
+    syncEditorUI();
+    renderEditor();
+  } else if (op.type === "blur") {
+    editor.blurStrength = op.strength || 60;
+    editor.blurRadius = op.radius != null ? op.radius : 35;
+    editor.blurTransition = op.transition != null ? op.transition : 25;
+    editor.blurCenter = { x: op.cx != null ? op.cx : 0.5, y: op.cy != null ? op.cy : 0.5 };
+    editor.blurDragBase = null;
+    editor.blurAdjusting = false;
+    editor.mode = "blur";
+    syncBlurSliders();
+    syncEditorUI();
+    renderEditor();
+  } else if (op.type === "watermark") {
+    editor.watermarkPreview = op.text || WM_KOTO;
+    editor.watermarkSize = op.size || 14;
+    editor.mode = "watermark";
+    syncWatermarkUI();
+    syncEditorUI();
+    renderEditor();
+  } else if (op.type === "format" || op.type === "stretch" || op.type === "crop" || op.type === "rotate" || op.type === "flip") {
+    editor.layers.splice(idx, 1);
+    editor.formatEditIndex = idx;
+    editor.activeLayer = idx - 1;
+    editor.pendingFormat = [];
+    editor.stretchPreview = null;
+    editor.crop = null;
+    editor.mode = "format";
+    syncLayerLimitUI();
+    syncFormatUI();
+    syncEditorUI();
+    renderEditor();
+  }
+});
