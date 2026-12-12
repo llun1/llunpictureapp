@@ -221,81 +221,6 @@ $("file-editor").addEventListener("change", (e) => {
 });
 
 // ---------- Текстовые слои ----------
-function computeDefaultSize(fontKey) {
-  const W = editor.srcW || 800;
-  const H = editor.srcH || 800;
-  const f = FONTS[fontKey] || FONTS.impact;
-  const probe = 100;
-  editorCtx.save();
-  editorCtx.font = `${f.weight} ${probe}px ${f.css}`;
-  const w = editorCtx.measureText("W".repeat(20)).width || probe * 10;
-  editorCtx.restore();
-  const sizeAbs = probe * ((W * 0.88) / w);
-  return clamp(sizeAbs / H, 0.03, 0.45);
-}
-
-function createText(text) {
-  const t = newText(text);
-  t.font = editor.lastFont || "impact";
-  t.fontSize = editor.lastFontSize != null ? editor.lastFontSize : computeDefaultSize(t.font);
-  t.stroke = editor.lastStroke != null ? editor.lastStroke : 0.12;
-  t.align = editor.lastAlign || "center";
-  t.color = editor.lastColor || "#ffffff";
-  t.strokeColor = editor.lastStrokeColor || "#000000";
-  return t;
-}
-
-function syncTextStyleUI(t) {
-  const align = t.align || "center";
-  $("btn-align-left").classList.toggle("active", align === "left");
-  $("btn-align-center").classList.toggle("active", align === "center");
-  $("btn-align-right").classList.toggle("active", align === "right");
-  $("editor-color").value = t.color || "#ffffff";
-  $("editor-stroke-color").value = t.strokeColor || "#000000";
-}
-
-function selectText(id, focusInput) {
-  editor.selectedId = id;
-  editor.mode = "text";
-  const li = editor.layers.findIndex((l) => l.type === "text" && (l.textIds || []).indexOf(id) !== -1);
-  editor.textSession = li >= 0 ? editor.layers[li] : null;
-  const t = editor.texts.find((x) => x.id === id);
-  if (t) {
-    $("editor-text-input").value = t.text;
-    $("editor-font").value = t.font || "impact";
-    syncSizeUI(t.fontSize);
-    syncStrokeUI(t.stroke);
-    syncTextStyleUI(t);
-    editor.lastFont = t.font || "impact";
-    editor.lastFontSize = t.fontSize;
-    editor.lastStroke = t.stroke;
-    editor.lastAlign = t.align || "center";
-    editor.lastColor = t.color || "#ffffff";
-    editor.lastStrokeColor = t.strokeColor || "#000000";
-  }
-  syncEditorUI();
-  renderEditor();
-  if (focusInput) textInputEl.focus();
-}
-
-function startTextSession(t) {
-  if (editor.layers.length >= 8) return false;
-  const layer = { type: "text", textIds: [t.id] };
-  editor.textSession = layer;
-  addLayer(layer);
-  return true;
-}
-
-function addTextToSession(t) {
-  const s = editor.textSession;
-  if (s && editor.layers.indexOf(s) !== -1) {
-    s.textIds.push(t.id);
-    editor.activeLayer = editor.layers.indexOf(s);
-  } else {
-    startTextSession(t);
-  }
-}
-
 $("btn-editor-edit-text").addEventListener("click", () => {
   const t = createText(DEFAULT_TEXT);
   editor.texts.push(t);
@@ -346,33 +271,10 @@ $("editor-text-input").addEventListener("input", (e) => {
   if (t) { t.text = value; scheduleRender(); }
 });
 
-function setTextAlign(a) {
-  const t = editor.texts.find((x) => x.id === editor.selectedId);
-  if (!t) return;
-  t.align = a;
-  editor.lastAlign = a;
-  syncTextStyleUI(t);
-  renderEditor();
-}
-
 $("btn-align-left").addEventListener("click", () => setTextAlign("left"));
 $("btn-align-center").addEventListener("click", () => setTextAlign("center"));
 $("btn-align-right").addEventListener("click", () => setTextAlign("right"));
 
-function onTextColor(e) {
-  const t = editor.texts.find((x) => x.id === editor.selectedId);
-  if (!t) return;
-  t.color = e.target.value;
-  editor.lastColor = e.target.value;
-  renderEditor();
-}
-function onStrokeColor(e) {
-  const t = editor.texts.find((x) => x.id === editor.selectedId);
-  if (!t) return;
-  t.strokeColor = e.target.value;
-  editor.lastStrokeColor = e.target.value;
-  renderEditor();
-}
 $("editor-color").addEventListener("input", onTextColor);
 $("editor-color").addEventListener("change", onTextColor);
 $("editor-stroke-color").addEventListener("input", onStrokeColor);
@@ -491,53 +393,6 @@ $("btn-adjust-done").addEventListener("click", () => {
 });
 
 // ---------- Формат ----------
-function enterFormatCrop() {
-  const base = buildComposite(previewLimit());
-  editor.mode = "format-crop";
-  editorCanvas.width = base.width;
-  editorCanvas.height = base.height;
-  editor.format = "original";
-  editor.crop = {
-    rect: initialCropRect(base.width, base.height, base.width / base.height),
-    ratio: base.width / base.height,
-    action: null,
-    startRect: null,
-    startPoint: null,
-    base: base,
-  };
-  syncFormatUI();
-  syncEditorUI();
-  renderCrop();
-}
-
-function commitFormatAndExit() {
-  if (editor.formatEditIndex != null) {
-    const idx = editor.formatEditIndex;
-    if (editor.pendingFormat.length) {
-      editor.layers.splice(idx, 0, { type: "format", ops: editor.pendingFormat.slice() });
-      editor.activeLayer = idx;
-    } else {
-      editor.activeLayer = Math.min(idx, editor.layers.length - 1);
-      if (editor.activeLayer < 0) editor.activeLayer = -2;
-    }
-    editor.pendingFormat = [];
-    editor.formatEditIndex = null;
-    syncLayerLimitUI();
-  } else if (editor.pendingFormat.length) {
-    addLayer({ type: "format", ops: editor.pendingFormat.slice() });
-    editor.pendingFormat = [];
-  }
-  editor.editingLayerIndex = null;
-  editor.mode = null;
-  editor.activeLayer = editor.layers.length - 1;
-  editor.previewFrame = false;
-  editor.stretchPreview = null;
-  editor.crop = null;
-  editor.lastFormatAction = null;
-  syncEditorUI();
-  renderEditor();
-}
-
 $("btn-editor-format").addEventListener("click", () => {
   editor.editingLayerIndex = null;
   editor.formatEditIndex = null;
@@ -551,29 +406,6 @@ $("btn-editor-format").addEventListener("click", () => {
   renderEditor();
 });
 
-function bindFormatChips(selector) {
-  document.querySelectorAll(selector + " .chip").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      const fmt = chip.dataset.format;
-      editor.format = fmt;
-      syncFormatUI();
-      if (editor.mode === "format-stretch") {
-        editor.stretchPreview = fmt;
-        renderEditor();
-      } else if (editor.mode === "format-crop" && editor.crop) {
-        let ratio = null;
-        if (fmt === "original") ratio = editor.crop.base.width / editor.crop.base.height;
-        else if (fmt !== "free") {
-          const parts = fmt.split(":");
-          ratio = Number(parts[0]) / Number(parts[1]);
-        }
-        editor.crop.ratio = ratio;
-        editor.crop.rect = initialCropRect(editor.crop.base.width, editor.crop.base.height, ratio);
-        renderCrop();
-      }
-    });
-  });
-}
 bindFormatChips("#format-stretch-chips");
 bindFormatChips("#format-crop-chips");
 
