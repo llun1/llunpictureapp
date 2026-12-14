@@ -24,29 +24,6 @@ function openExpandPanel(editIndex) {
   renderEditor();
 }
 
-
-function syncExpandUI() {
-  $("expand-top").classList.toggle("active", editor.expandSide === "top");
-  $("expand-bottom").classList.toggle("active", editor.expandSide === "bottom");
-  $("expand-color").value = editor.expandColor;
-  $("expand-height").value = editor.expandHeight;
-}
-
-function openExpandPanel(editIndex) {
-  editor.editingLayerIndex = editIndex != null ? editIndex : null;
-  if (editIndex == null) {
-    editor.expandSide = "top";
-    editor.expandHeight = 10;
-    editor.expandColor = "#ffffff";
-  }
-  const baseLimit = editIndex != null ? editIndex - 1 : previewLimit();
-  editor.expandBase = buildComposite(baseLimit);
-  editor.mode = "expand";
-  syncExpandUI();
-  syncEditorUI();
-  renderEditor();
-}
-
 $("btn-expand").addEventListener("click", () => openExpandPanel(null));
 
 $("expand-top").addEventListener("click", () => {
